@@ -28,6 +28,6 @@ public class AssistantController {
 
     @PostMapping("/ask")
     public ApiResponse<AssistantAnswer> ask(@RequestBody @Valid AssistantRequest request) {
-        return ApiResponse.success(assistantService.ask(request.message()));
+        return ApiResponse.success(assistantService.ask(request.message(), request.previousQuery()));
     }
 }

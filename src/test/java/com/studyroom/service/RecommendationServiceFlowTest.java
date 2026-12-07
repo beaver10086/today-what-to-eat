@@ -10,8 +10,11 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.studyroom.ai.OpenAiCompatibleClient;
 import com.studyroom.common.BizException;
 import com.studyroom.dto.FeedbackRequest;
+import com.studyroom.ai.RecommendationRanker;
 import com.studyroom.dto.RecommendationRequest;
 import com.studyroom.dto.RecommendationView;
 import com.studyroom.mapper.DishTagMapper;
@@ -43,12 +46,15 @@ class RecommendationServiceFlowTest {
     @Mock private UserTasteProfileMapper profileMapper;
     @Mock private DishTagMapper dishTagMapper;
 
+    @Mock private OpenAiCompatibleClient model;
+
     private RecommendationService service;
 
     @BeforeEach
     void setUp() {
         service = new RecommendationService(recommendationMapper, itemMapper, feedbackMapper,
-                preferenceMapper, profileMapper, dishTagMapper);
+                preferenceMapper, profileMapper, dishTagMapper,
+                new RecommendationRanker(model, new ObjectMapper()));
         Preference preference = new Preference();
         preference.setUserId(7L);
         preference.setMaxSpiceLevel(2);
@@ -65,6 +71,33 @@ class RecommendationServiceFlowTest {
             ((Recommendation) invocation.getArgument(0)).setId(501L);
             return 1;
         });
+    }
+
+    @Test
+    void shouldUseModelOrder_whenAllIdsAreEligible() {
+        when(model.enabled()).thenReturn(true);
+        when(model.modelName()).thenReturn("test-model");
+        when(model.rankRecommendations(any(), any())).thenReturn("{\"dishIds\":[102,101]}");
+
+        RecommendationView result = service.recommend(7L, new RecommendationRequest(2, 2, null, null));
+
+        assertThat(result.items()).extracting(item -> item.dish().id()).containsExactly(102L, 101L);
+        assertThat(result.source()).isEqualTo(1);
+        assertThat(result.isFallback()).isZero();
+    }
+
+    @Test
+    void shouldKeepRuleResults_whenModelTimesOutOrReturnsUnknownId() {
+        when(model.enabled()).thenReturn(true);
+        when(model.rankRecommendations(any(), any())).thenReturn(null, "{\"dishIds\":[999]}");
+        RecommendationRequest request = new RecommendationRequest(2, 1, null, null);
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            RecommendationView result = service.recommend(7L, request);
+            assertThat(result.items()).extracting(item -> item.dish().id()).containsExactly(101L);
+            assertThat(result.source()).isEqualTo(2);
+            assertThat(result.isFallback()).isEqualTo(1);
+        }
     }
 
     @Test

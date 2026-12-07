@@ -70,6 +70,34 @@ class AssistantServiceTest {
     }
 
     @Test
+    void keepsBreakfastWhenUserAsksForCheaperOptions() {
+        stubDirectory();
+        when(dishService.search(any(DishQuery.class))).thenReturn(new PageResult<>(List.of(), 0, 1, 12));
+
+        service.ask("便宜一点", "早上吃什么好");
+
+        ArgumentCaptor<DishQuery> captor = ArgumentCaptor.forClass(DishQuery.class);
+        verify(dishService).search(captor.capture());
+        assertEquals(1, captor.getValue().getMealType());
+        assertNull(captor.getValue().getKeyword());
+        assertTrue(captor.getValue().isCheaperFirst());
+    }
+
+    @Test
+    void findsExactPriceWithoutTreatingQuestionWordsAsDishName() {
+        stubDirectory();
+        when(dishService.search(any(DishQuery.class))).thenReturn(new PageResult<>(List.of(), 0, 1, 12));
+
+        service.search("什么东西20.25元");
+
+        ArgumentCaptor<DishQuery> captor = ArgumentCaptor.forClass(DishQuery.class);
+        verify(dishService).search(captor.capture());
+        assertEquals(new BigDecimal("20.25"), captor.getValue().getMinPrice());
+        assertEquals(new BigDecimal("20.25"), captor.getValue().getMaxPrice());
+        assertNull(captor.getValue().getKeyword());
+    }
+
+    @Test
     void rulesOnlyParseExtractsCategoryShopAndKeyword() {
         stubDirectory();
         when(model.enabled()).thenReturn(false);

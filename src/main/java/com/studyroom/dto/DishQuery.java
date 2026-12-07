@@ -40,6 +40,10 @@ public class DishQuery {
     private BigDecimal maxPrice;
 
     private String keyword;
+    private boolean cheaperFirst;
+
+    public boolean isCheaperFirst() { return cheaperFirst; }
+    public void setCheaperFirst(boolean cheaperFirst) { this.cheaperFirst = cheaperFirst; }
 
     public int getPage() { return page; }
     public void setPage(int page) { this.page = page; }

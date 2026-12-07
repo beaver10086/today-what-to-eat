@@ -9,7 +9,7 @@
 --
 -- 使用方式（已有数据库执行一次即可，可重复执行，已存在的列会被跳过）：
 --   mysql -u root -p what_to_eat < docs/sql/V1.0.3__menu_metadata.sql
--- 全新数据库无需执行：V1.0.0__init.sql 已内置这些列。
+-- 全新数据库执行 V1.0.0__init.sql 后也需运行本脚本；列已存在时会跳过。
 
 USE `what_to_eat`;
 
