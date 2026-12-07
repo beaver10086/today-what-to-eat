@@ -192,7 +192,8 @@
         JOIN `shop` s ON s.`id` = d.`shop_id`
         JOIN `canteen` c ON c.`id` = s.`canteen_id`
         WHERE <include refid="dishSearchWhere"/>
-        ORDER BY d.`is_signature` DESC, d.`rating` DESC, d.`id` DESC
+        ORDER BY <if test="query.cheaperFirst">d.`price` ASC,</if>
+            d.`is_signature` DESC, d.`rating` DESC, d.`id` DESC
         LIMIT #{size} OFFSET #{offset}
     </select>
 

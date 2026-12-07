@@ -99,6 +99,7 @@ export interface AssistantAnswer {
   answer: string
   conditions: SearchIntent
   dishes: Dish[]
+  modelUsed: boolean
 }
 
 export const listDishes = (params: DishFilters) =>
@@ -128,8 +129,8 @@ export const listTags = () =>
   request.get<never, PageResult<Tag>>('/tags', { params: { size: 100 } })
 export const searchByNaturalLanguage = (message: string, page = 1) =>
   request.post<never, DiscoveryResult>('/assistant/search', { message, page })
-export const askAssistant = (message: string) =>
-  request.post<never, AssistantAnswer>('/assistant/ask', { message })
+export const askAssistant = (message: string, previousQuery?: string) =>
+  request.post<never, AssistantAnswer>('/assistant/ask', { message, previousQuery }, { timeout: 50_000 })
 
 export const createCanteen = (body: Partial<Canteen>) => request.post('/canteens', body)
 export const updateCanteen = (id: number, body: Partial<Canteen>) =>

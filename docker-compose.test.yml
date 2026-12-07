@@ -5,11 +5,12 @@ services:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-local-test-only}
       MYSQL_DATABASE: what_to_eat
     ports:
-      - "3307:3306"
+      - "${MYSQL_TEST_PORT:-3307}:3306"
     volumes:
       - mysql-test-data:/var/lib/mysql
       - ./docs/sql/V1.0.0__init.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./docs/sql/V1.0.1__seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      - ./docs/sql/V1.0.3__menu_metadata.sql:/docker-entrypoint-initdb.d/03-menu-metadata.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -p$${MYSQL_ROOT_PASSWORD}"]
       interval: 5s

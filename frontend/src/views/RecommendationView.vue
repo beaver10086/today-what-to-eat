@@ -101,7 +101,7 @@ onMounted(favorites.refresh)
           :disabled="loading"
           @click="loadRecommendation"
         >
-          {{ loading ? '正在挑选…' : '重新推荐' }}
+          {{ loading ? '正在寻找今日美味…' : '再来一份灵感' }}
         </button>
       </div>
     </section>

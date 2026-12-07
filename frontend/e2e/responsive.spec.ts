@@ -11,7 +11,7 @@ test('菜品列表可用、布局不横向溢出并保存设备截图', async ({
   })
 
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: '找一份合口味的' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '今天到底吃什么？' })).toBeVisible()
   await expect(page.getByText('没有找到匹配的菜品')).toBeVisible()
   await expect.poll(async () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await page.screenshot({ path: testInfo.outputPath(`device-${testInfo.project.name}.png`), fullPage: true })

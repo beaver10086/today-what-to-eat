@@ -22,6 +22,10 @@ shopId,dishName,price,category,mealType,spiceLevel,takeoutSuitability,dataSource
 
 升级已有数据库需执行一次 `docs/sql/V1.0.3__menu_metadata.sql`。v1.1 提供真实菜单的维护与导入入口，仓库中的演示菜单仍是虚构数据，真实菜单需要核对后自行导入。
 
+如果旧库的演示菜名、食堂或标签出现类似 `ç‰›è‚‰` 的乱码，执行 `docs/sql/V1.0.4__repair_demo_encoding.sql`。脚本只更新与原始演示值的乱码形式完全匹配的字段，可以重复执行。
+
+旧版演示菜单从菜品序号生成分类和标签。已有演示库在中文正常显示后可执行 `docs/sql/V1.0.5__correct_demo_dish_tags.sql` 修正旧值。新建库直接导入更新后的种子数据。
+
 ## 本地启动
 
 ### 后端
@@ -38,7 +42,18 @@ mvn spring-boot:run
 mvn verify
 ```
 
-可选的大模型服务使用根目录环境变量 `AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL` 接入 OpenAI 兼容的 Chat Completions API。未配置时，规则解析和目录检索问答仍可使用。密钥通过本地环境变量或部署密钥提供，不提交到仓库。
+可选的大模型服务通过环境变量 `AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL` 接入 OpenAI 兼容的 Chat Completions API。未配置时，规则推荐、规则解析和目录检索问答仍可使用。密钥通过本地环境变量或部署密钥提供，不提交到仓库。
+
+本地已安装并启动 Ollama 时，可在启动后端的 PowerShell 中设置以下环境变量。第三项是本地服务的占位值。
+
+```powershell
+$env:AI_BASE_URL = 'http://127.0.0.1:11434/v1'
+$env:AI_MODEL = 'qwen:1.8b-chat'
+$env:AI_API_KEY = 'ollama-local'
+mvn spring-boot:run
+```
+
+助手可先回答「早上吃什么好」，再按同一餐段处理「便宜一点」并优先展示低价菜品。问答接口的 `modelUsed` 字段表明本次回答是否由模型生成。
 
 ### 阶段 2 数据接口
 
@@ -64,9 +79,11 @@ mvn verify
 
 `/recommendations` 按餐段结合口味画像、辣度、预算、忌口标签与菜品评分给出推荐；用户可反馈喜好或换一组，避免再次出现上一组菜品。未登录用户也可在菜品发现页用当前筛选条件进行随机推荐。菜品卡片可打开 `/dishes/:id`，查看菜品描述、价格、热量、餐段、标签和所属食堂/档口；从详情可以继续查看档口菜单。
 
+启用模型后，它只对已通过规则过滤的候选排序。模型超时或返回无效候选时，接口返回规则结果并将 `isFallback` 设为 1。模型成功时，推荐记录保存模型名称与 Prompt 版本。未配置模型时直接使用规则推荐。
+
 ### 阶段 6 质量检查
 
-`mvn verify` 执行后端单元/Mapper 测试、Checkstyle 和 JaCoCo 覆盖率门禁（服务包 70%，推荐服务 60%）。前端执行 `npm run lint`、`npm run build` 和 `npm run test:e2e`；Playwright 在桌面 Chromium、iPhone WebKit 和 Pixel Chromium 配置下运行响应式冒烟并保存截图。Newman API 回归位于 `tests/newman`，30 并发 JMeter 基准位于 `tests/jmeter`。完整运行方式、性能阈值、SonarQube 设置和测试环境启动步骤见 [阶段 6 质量与部署说明](docs/phase-6-test-plan.md) 与 [测试环境部署](docs/deployment-test.md)。
+`mvn verify` 执行后端单元/Mapper 测试、Checkstyle 和 JaCoCo 行覆盖率门禁（整体 50%，服务包 70%，推荐服务 60%）。前端执行 `npm run lint`、`npm run build` 和 `npm run test:e2e`；Playwright 在桌面 Chromium、iPhone WebKit 和 Pixel Chromium 配置下运行响应式冒烟并保存截图。Newman API 回归位于 `tests/newman`，30 并发 JMeter 基准位于 `tests/jmeter`。完整运行方式、性能阈值、SonarQube 设置和测试环境启动步骤见 [阶段 6 质量与部署说明](docs/phase-6-test-plan.md) 与 [测试环境部署](docs/deployment-test.md)。
 
 ### 黑盒功能测试用例集
 

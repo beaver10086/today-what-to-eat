@@ -12,15 +12,16 @@ import org.springframework.web.client.RestClient;
 /** Optional OpenAI-compatible chat completion client; the app remains usable without credentials. */
 @Component
 public class OpenAiCompatibleClient {
-    private final RestClient restClient = createClient();
+    private final RestClient restClient = createClient(3000, 20000);
+    private final RestClient recommendationClient = createClient(500, 1200);
     private final String baseUrl;
     private final String apiKey;
     private final String model;
 
-    private static RestClient createClient() {
+    private static RestClient createClient(int connectTimeout, int readTimeout) {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(3000);
-        requestFactory.setReadTimeout(20000);
+        requestFactory.setConnectTimeout(connectTimeout);
+        requestFactory.setReadTimeout(readTimeout);
         return RestClient.builder().requestFactory(requestFactory).build();
     }
 
@@ -37,6 +38,18 @@ public class OpenAiCompatibleClient {
     }
 
     public String complete(String systemPrompt, String userPrompt, boolean jsonMode) {
+        return complete(restClient, systemPrompt, userPrompt, jsonMode);
+    }
+
+    public String rankRecommendations(String systemPrompt, String userPrompt) {
+        return complete(recommendationClient, systemPrompt, userPrompt, true);
+    }
+
+    public String modelName() {
+        return model;
+    }
+
+    private String complete(RestClient client, String systemPrompt, String userPrompt, boolean jsonMode) {
         if (!enabled()) {
             return null;
         }
@@ -44,12 +57,13 @@ public class OpenAiCompatibleClient {
             Map<String, Object> body = new java.util.LinkedHashMap<>();
             body.put("model", model);
             body.put("temperature", 0.2);
+            body.put("max_tokens", 256);
             body.put("messages", List.of(Map.of("role", "system", "content", systemPrompt),
                     Map.of("role", "user", "content", userPrompt)));
             if (jsonMode) {
                 body.put("response_format", Map.of("type", "json_object"));
             }
-            com.fasterxml.jackson.databind.JsonNode response = restClient.post()
+            com.fasterxml.jackson.databind.JsonNode response = client.post()
                     .uri(URI.create(baseUrl + "/chat/completions"))
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("Authorization", "Bearer " + apiKey)
