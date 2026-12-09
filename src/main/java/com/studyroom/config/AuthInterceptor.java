@@ -2,6 +2,8 @@ package com.studyroom.config;
 
 import com.studyroom.common.ApiResponse;
 import com.studyroom.common.AuthUser;
+import com.studyroom.mapper.AppUserMapper;
+import com.studyroom.model.AppUser;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -16,7 +18,10 @@ public class AuthInterceptor implements HandlerInterceptor {
     private final AuthTokenService tokenService;
     private final ObjectMapper objectMapper;
 
-    public AuthInterceptor(AuthTokenService tokenService, ObjectMapper objectMapper) {
+    private final AppUserMapper users;
+
+    public AuthInterceptor(AuthTokenService tokenService, ObjectMapper objectMapper, AppUserMapper users) {
+        this.users = users;
         this.tokenService = tokenService;
         this.objectMapper = objectMapper;
     }
@@ -33,18 +38,19 @@ public class AuthInterceptor implements HandlerInterceptor {
         boolean managementWrite = isWrite(request.getMethod())
                 && (path.startsWith("/api/canteens") || path.startsWith("/api/shops")
                 || path.startsWith("/api/dishes") || path.startsWith("/api/tags"));
-        boolean adminRead = path.equals("/api/dishes/admin");
-        if (!userRoute && !managementWrite && !adminRead) {
+        boolean adminRoute = path.equals("/api/dishes/admin") || path.startsWith("/api/admin/");
+        if (!userRoute && !managementWrite && !adminRoute) {
             return true;
         }
         String authorization = request.getHeader("Authorization");
         AuthUser user = authorization != null && authorization.startsWith("Bearer ")
                 ? tokenService.resolve(authorization.substring(7).trim()) : null;
-        if (user == null) {
+        AppUser account = user == null ? null : users.selectById(user.id());
+        if (account == null || account.getStatus() != 1) {
             writeFailure(response, HttpServletResponse.SC_UNAUTHORIZED, 401, "请先登录或登录已失效");
             return false;
         }
-        if ((managementWrite || adminRead) && !user.isAdmin()) {
+        if ((managementWrite || adminRoute) && account.getRole() != 2) {
             writeFailure(response, HttpServletResponse.SC_FORBIDDEN, 403, "仅管理员可维护数据");
             return false;
         }

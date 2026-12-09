@@ -109,8 +109,8 @@ export const listAdminDishes = (page: number) =>
 export const getRandomDish = (params: DishFilters) =>
   request.get<never, Dish>('/dishes/random', { params })
 export const getDish = (id: number) => request.get<never, Dish>(`/dishes/${id}`)
-export const listCanteens = () =>
-  request.get<never, PageResult<Canteen>>('/canteens', { params: { size: 100 } })
+export const listCanteens = (page = 1) =>
+  request.get<never, PageResult<Canteen>>('/canteens', { params: { page, size: 100 } })
 export const getCanteen = (id: number) => request.get<never, Canteen>(`/canteens/${id}`)
 export const listShops = async (canteenId?: number) => {
   const first = await request.get<never, PageResult<Shop>>('/shops', { params: { page: 1, size: 100 } })
@@ -125,8 +125,8 @@ export const listShops = async (canteenId?: number) => {
   return { ...first, records, total: records.length }
 }
 export const getShop = (id: number) => request.get<never, Shop>(`/shops/${id}`)
-export const listTags = () =>
-  request.get<never, PageResult<Tag>>('/tags', { params: { size: 100 } })
+export const listTags = (page = 1) =>
+  request.get<never, PageResult<Tag>>('/tags', { params: { page, size: 100 } })
 export const searchByNaturalLanguage = (message: string, page = 1) =>
   request.post<never, DiscoveryResult>('/assistant/search', { message, page })
 export const askAssistant = (message: string, previousQuery?: string) =>

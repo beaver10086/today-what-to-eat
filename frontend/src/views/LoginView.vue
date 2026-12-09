@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { login, register } from '../api/user'
@@ -8,7 +8,9 @@ import { useAuthStore } from '../stores/auth'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const adminLogin = computed(() => route.name === 'admin-login')
 const registering = ref(false)
+watch(adminLogin, () => { registering.value = false })
 const submitting = ref(false)
 const form = reactive({ username: '', password: '', nickname: '' })
 
@@ -23,10 +25,19 @@ async function submit() {
   }
   submitting.value = true
   try {
-    const session = registering.value
+    const session = registering.value && !adminLogin.value
       ? await register(form.username, form.password, form.nickname.trim())
       : await login(form.username, form.password)
+    if (adminLogin.value && session.role !== 2) {
+      showToast('请使用管理员账号登录')
+      return
+    }
     auth.setSession(session)
+    if (auth.isAdmin) {
+      await router.replace({ name: 'admin' })
+      showToast('欢迎回来')
+      return
+    }
     showToast(registering.value ? '注册成功，欢迎加入' : '欢迎回来')
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
     await router.replace(redirect)
@@ -41,9 +52,12 @@ async function submit() {
 <template>
   <main class="page page-narrow">
     <section class="auth-card surface">
-      <span class="eyebrow">WELCOME TO CAMPUS TABLE</span>
-      <h1>{{ registering ? '创建你的账号' : '欢迎回来' }}</h1>
-      <p>
+      <span
+        v-if="!adminLogin"
+        class="eyebrow"
+      >WELCOME TO CAMPUS TABLE</span>
+      <h1>{{ adminLogin ? '管理员登录' : registering ? '创建你的账号' : '欢迎回来' }}</h1>
+      <p v-if="!adminLogin">
         {{
           registering
             ? '保存口味偏好，让每一餐都更合心意。'
@@ -97,6 +111,7 @@ async function submit() {
         </button>
       </form>
       <div
+        v-if="!adminLogin"
         class="switch-link"
         @click="registering = !registering"
       >
