@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { onBeforeUnmount, onMounted } from 'vue'
 import { showToast } from 'vant'
 import { useAuthStore } from './stores/auth'
@@ -8,13 +8,15 @@ import AssistantDock from './components/AssistantDock.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
 
 function handleExpiredSession() {
   const hadSession = auth.isLoggedIn
+  const loginRoute = route.meta.adminLayout ? 'admin-login' : 'login'
   auth.clearSession()
   if (hadSession) {
     showToast('登录已失效，请重新登录')
-    void router.replace({ name: 'login' })
+    void router.replace({ name: loginRoute })
   }
 }
 
@@ -22,6 +24,7 @@ onMounted(() => globalThis.addEventListener('session-expired', handleExpiredSess
 onBeforeUnmount(() => globalThis.removeEventListener('session-expired', handleExpiredSession))
 
 async function signOut() {
+  const destination = route.meta.adminLayout ? 'admin-login' : 'dishes'
   try {
     await logout()
   } catch {
@@ -29,12 +32,40 @@ async function signOut() {
   }
   auth.clearSession()
   showToast('已退出登录')
-  await router.push('/')
+  await router.replace({ name: destination })
 }
 </script>
 
 <template>
-  <div class="app-shell">
+  <div
+    v-if="route.meta.adminLayout"
+    class="app-shell"
+  >
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">食</span>
+        <span>今天吃什么<small>管理后台</small></span>
+      </div>
+      <div
+        v-if="route.meta.requiresAdmin"
+        class="account-actions"
+      >
+        <span class="user-name">{{ auth.user?.nickname }}</span>
+        <button
+          class="text-button"
+          type="button"
+          @click="signOut"
+        >
+          退出
+        </button>
+      </div>
+    </header>
+    <RouterView />
+  </div>
+  <div
+    v-else
+    class="app-shell"
+  >
     <header class="topbar">
       <RouterLink
         class="brand"
@@ -73,12 +104,6 @@ async function signOut() {
           to="/profile"
         >
           我的画像
-        </RouterLink>
-        <RouterLink
-          v-if="auth.isAdmin"
-          to="/admin"
-        >
-          数据管理
         </RouterLink>
       </nav>
       <div class="account-actions">

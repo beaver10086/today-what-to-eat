@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { showConfirmDialog, showToast } from 'vant'
 import {
   createCanteen,
@@ -22,7 +22,9 @@ import {
   importDishesCsv,
   updateTag,
 } from '../api/data'
-import type { Canteen, Dish, Shop, Tag } from '../api/data'
+import AdminAccounts from './AdminAccounts.vue'
+import { request } from '../api/request'
+import type { Canteen, Dish, PageResult, Shop, Tag } from '../api/data'
 
 type Kind = 'canteen' | 'shop' | 'dish' | 'tag'
 type Entry = Canteen | Shop | Dish | Tag
@@ -41,6 +43,22 @@ const kinds: { key: Kind; label: string }[] = [
   { key: 'tag', label: '标签' },
 ]
 const activeKind = ref<Kind>('canteen')
+const panel = ref<'overview' | 'accounts' | 'catalog'>('overview')
+const metrics = [
+  { key: 'users', label: '用户账号' },
+  { key: 'canteens', label: '食堂' },
+  { key: 'shops', label: '档口' },
+  { key: 'dishes', label: '菜品' },
+  { key: 'tags', label: '标签' },
+  { key: 'recommendations', label: '推荐记录' },
+] as const
+const overview = ref<Partial<Record<(typeof metrics)[number]['key'], number>>>({})
+const overviewError = ref('')
+const keyword = ref('')
+const statusFilter = ref('')
+const currentPage = ref(1)
+const pageSize = 15
+
 const canteens = ref<Canteen[]>([])
 const shops = ref<Shop[]>([])
 const dishes = ref<Dish[]>([])
@@ -86,27 +104,50 @@ const rows = computed<Row[]>(() => {
   }))
 })
 
+const filteredRows = computed(() => rows.value.filter((row) =>
+  (row.title + ' ' + row.detail).toLowerCase().includes(keyword.value.trim().toLowerCase())
+  && (!statusFilter.value || row.status === statusFilter.value),
+))
+const visibleRows = computed(() => filteredRows.value.slice(
+  (currentPage.value - 1) * pageSize, currentPage.value * pageSize,
+))
+const statusOptions = computed(() => [...new Set(rows.value.map((row) => row.status))])
+watch([keyword, statusFilter, activeKind], () => { currentPage.value = 1 })
+watch(filteredRows, (items) => {
+  currentPage.value = Math.min(currentPage.value, Math.max(1, Math.ceil(items.length / pageSize)))
+})
+
+async function loadOverview() {
+  overviewError.value = ''
+  try {
+    overview.value = await request.get<never, typeof overview.value>('/admin/overview')
+  } catch (error) {
+    overviewError.value = error instanceof Error ? error.message : '概览加载失败'
+  }
+}
+
+async function loadCatalog<T>(fetchPage: (page: number) => Promise<PageResult<T>>) {
+  const first = await fetchPage(1)
+  const remaining = await Promise.all(
+    Array.from({ length: Math.max(0, Math.ceil(first.total / first.size) - 1) },
+      (_, index) => fetchPage(index + 2)),
+  )
+  return [...first.records, ...remaining.flatMap((page) => page.records)]
+}
+
 async function loadAll() {
   loading.value = true
   try {
-    const [canteenPage, shopPage, dishPage, tagPage] = await Promise.all([
-      listCanteens(),
+    const [canteenRows, shopPage, dishRows, tagRows] = await Promise.all([
+      loadCatalog(listCanteens),
       listShops(),
-      listAdminDishes(1),
-      listTags(),
+      loadCatalog(listAdminDishes),
+      loadCatalog(listTags),
     ])
-    canteens.value = canteenPage.records
+    canteens.value = canteenRows
     shops.value = shopPage.records
-    const remainingDishPages = await Promise.all(
-      Array.from({ length: Math.max(0, Math.ceil(dishPage.total / 100) - 1) }, (_, index) =>
-        listAdminDishes(index + 2),
-      ),
-    )
-    dishes.value = [
-      ...dishPage.records,
-      ...remainingDishPages.flatMap((page) => page.records),
-    ]
-    tags.value = tagPage.records
+    dishes.value = dishRows
+    tags.value = tagRows
   } catch (error) {
     showToast(error instanceof Error ? error.message : '数据加载失败')
   } finally {
@@ -307,106 +348,201 @@ function downloadCsvTemplate() {
   globalThis.URL.revokeObjectURL(link.href)
 }
 
-onMounted(loadAll)
+watch(panel, (value) => {
+  if (value === 'overview') void loadOverview()
+  if (value === 'catalog') void loadAll()
+})
+onMounted(loadOverview)
 </script>
 
 <template>
   <main class="page">
     <header class="page-heading">
       <div>
-        <span class="eyebrow">CAMPUS DATA DESK</span>
         <h1>数据管理</h1>
         <p>维护食堂、档口、菜品和筛选标签，变更会留下操作记录。</p>
       </div>
     </header>
-    <div class="admin-tabs">
-      <button
-        v-for="kind in kinds"
-        :key="kind.key"
-        class="button small"
-        :class="activeKind === kind.key ? '' : 'secondary'"
-        type="button"
-        @click="switchKind(kind.key)"
+    <div class="admin-layout">
+      <nav
+        class="admin-tabs"
+        aria-label="后台导航"
       >
-        {{ kind.label }}
-      </button>
-    </div>
-    <section
-      class="surface"
-      style="padding: 18px"
-    >
-      <div class="admin-toolbar">
-        <span class="muted-copy">{{ rows.length }} 条记录</span>
         <button
-          v-if="activeKind === 'dish'"
-          class="button secondary small"
+          class="button small"
+          :class="{ secondary: panel !== 'overview' }"
           type="button"
-          :disabled="importing"
-          @click="csvInput?.click()"
+          @click="panel = 'overview'"
         >
-          {{ importing ? '正在导入…' : '导入菜品 CSV' }}
-        </button>
-        <input ref="csvInput" type="file" accept=".csv,text/csv" hidden @change="importCsv">
-        <button
-          v-if="activeKind === 'dish'"
-          class="button secondary small"
-          type="button"
-          @click="downloadCsvTemplate"
-        >
-          下载 CSV 模板
+          数据概览
         </button>
         <button
           class="button small"
+          :class="{ secondary: panel !== 'accounts' }"
           type="button"
-          @click="openCreate"
+          @click="panel = 'accounts'"
         >
-          ＋ 新增{{ kinds.find((kind) => kind.key === activeKind)?.label }}
+          用户管理
         </button>
-      </div>
-      <div
-        v-if="loading"
-        class="loading-note"
-      >
-        正在加载数据…
-      </div>
-      <div
-        v-else-if="rows.length"
-        class="admin-list"
-      >
-        <article
-          v-for="row in rows"
-          :key="row.id"
-          class="admin-row surface"
+
+        <button
+          v-for="kind in kinds"
+          :key="kind.key"
+          class="button small"
+          :class="panel === 'catalog' && activeKind === kind.key ? '' : 'secondary'"
+          type="button"
+          @click="panel = 'catalog'; statusFilter = ''; switchKind(kind.key)"
         >
-          <div>
-            <strong>{{ row.title }}</strong><small>{{ row.detail }} · {{ row.status }}</small>
-          </div>
-          <div class="row-actions">
-            <button
-              class="button secondary small"
-              type="button"
-              @click="openEdit(row)"
-            >
-              编辑
-            </button><button
-              class="button danger small"
-              type="button"
-              @click="remove(row)"
-            >
-              删除
-            </button>
-          </div>
-        </article>
-      </div>
-      <div
-        v-else
-        class="empty-state"
+          {{ kind.label }}
+        </button>
+      </nav>
+      <section
+        v-if="panel === 'overview'"
+        class="overview-grid"
+        aria-label="数据概览"
       >
-        <span class="emoji">🗂️</span>
-        <h2>这里还没有记录</h2>
-        <p>新增一条数据，列表就会显示在这里。</p>
-      </div>
-    </section>
+        <p
+          v-if="overviewError"
+          role="alert"
+        >
+          {{ overviewError }} <button
+            class="button small secondary"
+            @click="loadOverview"
+          >
+            重试
+          </button>
+        </p>
+        <article
+          v-for="metric in metrics"
+          :key="metric.key"
+          class="surface overview-card"
+        >
+          <span>{{ metric.label }}</span><strong>{{ overview[metric.key] ?? '—' }}</strong>
+        </article>
+      </section>
+      <AdminAccounts v-else-if="panel === 'accounts'" />
+      <section
+        v-else
+        class="surface catalog-panel"
+        style="padding: 18px"
+      >
+        <div class="admin-toolbar">
+          <input
+            v-model="keyword"
+            placeholder="搜索名称或详情"
+            aria-label="搜索目录"
+          >
+          <select
+            v-model="statusFilter"
+            aria-label="筛选状态"
+          >
+            <option value="">
+              全部状态
+            </option>
+            <option
+              v-for="status in statusOptions"
+              :key="status"
+            >
+              {{ status }}
+            </option>
+          </select>
+          <span class="muted-copy">{{ filteredRows.length }} 条记录</span>
+          <button
+            v-if="activeKind === 'dish'"
+            class="button secondary small"
+            type="button"
+            :disabled="importing"
+            @click="csvInput?.click()"
+          >
+            {{ importing ? '正在导入…' : '导入菜品 CSV' }}
+          </button>
+          <input
+            ref="csvInput"
+            type="file"
+            accept=".csv,text/csv"
+            hidden
+            @change="importCsv"
+          >
+          <button
+            v-if="activeKind === 'dish'"
+            class="button secondary small"
+            type="button"
+            @click="downloadCsvTemplate"
+          >
+            下载 CSV 模板
+          </button>
+          <button
+            class="button small"
+            type="button"
+            @click="openCreate"
+          >
+            ＋ 新增{{ kinds.find((kind) => kind.key === activeKind)?.label }}
+          </button>
+        </div>
+        <div
+          v-if="loading"
+          class="loading-note"
+        >
+          正在加载数据…
+        </div>
+        <div
+          v-else-if="visibleRows.length"
+          class="admin-list"
+        >
+          <article
+            v-for="row in visibleRows"
+            :key="row.id"
+            class="admin-row surface"
+          >
+            <div>
+              <strong>{{ row.title }}</strong><small>{{ row.detail }} · {{ row.status }}</small>
+            </div>
+            <div class="row-actions">
+              <button
+                class="button secondary small"
+                type="button"
+                @click="openEdit(row)"
+              >
+                编辑
+              </button><button
+                class="button danger small"
+                type="button"
+                @click="remove(row)"
+              >
+                删除
+              </button>
+            </div>
+          </article>
+        </div>
+        <div
+          v-else
+          class="empty-state"
+        >
+          <span class="emoji">🗂️</span>
+          <h2>没有匹配的记录</h2>
+        </div>
+        <div
+          v-if="filteredRows.length > pageSize"
+          class="admin-toolbar"
+        >
+          <button
+            class="button secondary small"
+            :disabled="currentPage <= 1"
+            @click="currentPage--"
+          >
+            上一页
+          </button>
+          <span>第 {{ currentPage }} 页</span>
+          <button
+            class="button secondary small"
+            :disabled="currentPage * pageSize >= filteredRows.length"
+            @click="currentPage++"
+          >
+            下一页
+          </button>
+        </div>
+      </section>
+    </div>
 
     <div
       v-if="editorOpen"
@@ -535,11 +671,21 @@ onMounted(loadAll)
             </div>
             <div class="field">
               <label>排队热度</label><select v-model="form.queueHeat">
-                <option value="">未核实</option>
-                <option :value="0">无需排队</option>
-                <option :value="1">较短</option>
-                <option :value="2">较长</option>
-                <option :value="3">很长</option>
+                <option value="">
+                  未核实
+                </option>
+                <option :value="0">
+                  无需排队
+                </option>
+                <option :value="1">
+                  较短
+                </option>
+                <option :value="2">
+                  较长
+                </option>
+                <option :value="3">
+                  很长
+                </option>
               </select>
             </div>
             <div class="field">
@@ -666,14 +812,25 @@ onMounted(loadAll)
             <div class="survey-grid">
               <div class="field">
                 <label>打包适配度</label><select v-model="form.takeoutSuitability">
-                  <option value="">未核实</option>
-                  <option :value="0">不适合</option>
-                  <option :value="1">一般</option>
-                  <option :value="2">适合</option>
+                  <option value="">
+                    未核实
+                  </option>
+                  <option :value="0">
+                    不适合
+                  </option>
+                  <option :value="1">
+                    一般
+                  </option>
+                  <option :value="2">
+                    适合
+                  </option>
                 </select>
               </div>
               <div class="field">
-                <label>信息来源</label><input v-model="form.dataSource" maxlength="100">
+                <label>信息来源</label><input
+                  v-model="form.dataSource"
+                  maxlength="100"
+                >
               </div>
             </div>
             <div class="survey-grid">
@@ -761,3 +918,19 @@ onMounted(loadAll)
     </div>
   </main>
 </template>
+
+<style scoped>
+.admin-layout { display: grid; grid-template-columns: 165px minmax(0, 1fr); gap: 20px; }
+.admin-tabs { display: grid; align-content: start; gap: 8px; }
+.overview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 14px; }
+.overview-card { display: grid; gap: 10px; padding: 20px; }
+.overview-card strong { font-size: 2rem; }
+.catalog-panel .admin-toolbar { flex-wrap: wrap; }
+.catalog-panel input:not([type="file"]), .catalog-panel select {
+  max-width: 100%; padding: 8px; border: 1px solid #a8a39b; border-radius: 8px;
+}
+@media (max-width: 680px) {
+  .admin-layout { grid-template-columns: minmax(0, 1fr); }
+  .admin-tabs { grid-template-columns: repeat(auto-fit, minmax(95px, 1fr)); }
+}
+</style>
