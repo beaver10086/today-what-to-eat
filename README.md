@@ -138,6 +138,7 @@ docs/sql/      版本化数据库脚本
 | GET | `/api/admin/overview` | 返回未删除的账号、食堂、档口、菜品、标签和推荐记录总数 |
 | GET | `/api/admin/users` | 支持 `keyword`（用户名或昵称，最多 32 字符）、`status`（0 禁用、1 正常）、`page` 和 `size`（最多 100）。列表仅包含 ID、用户名、昵称、角色及状态 |
 | PATCH | `/api/admin/users/{id}/status` | JSON 请求体为 `{"status":0}` 或 `{"status":1}`，仅可修改普通用户，成功后写入操作日志 |
+| GET | `/api/admin/operation-logs` | 按 `module`、`action`（1 新增、2 编辑、3 删除、4 批量导入）和 `targetId` 筛选，支持 `page` 和 `size`（最多 100）。返回操作人、模块、动作、对象 ID 和记录时间。 |
 
 后台接口沿用统一响应封装与 Bearer Token。未登录返回 401，普通用户访问管理接口返回 403，非法参数返回 400，用户不存在返回 404，尝试修改管理员状态返回 409。禁用期间登录及已签发 Token 对受保护接口的请求均返回 401。注册仍创建普通账号，管理员授权沿用上文的开发库流程。
 

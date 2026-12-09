@@ -23,6 +23,7 @@ import {
   updateTag,
 } from '../api/data'
 import AdminAccounts from './AdminAccounts.vue'
+import AdminOperationLogs from './AdminOperationLogs.vue'
 import { request } from '../api/request'
 import type { Canteen, Dish, PageResult, Shop, Tag } from '../api/data'
 
@@ -43,7 +44,7 @@ const kinds: { key: Kind; label: string }[] = [
   { key: 'tag', label: '标签' },
 ]
 const activeKind = ref<Kind>('canteen')
-const panel = ref<'overview' | 'accounts' | 'catalog'>('overview')
+const panel = ref<'overview' | 'accounts' | 'catalog' | 'operations'>('overview')
 const metrics = [
   { key: 'users', label: '用户账号' },
   { key: 'canteens', label: '食堂' },
@@ -386,6 +387,14 @@ onMounted(loadOverview)
         </button>
 
         <button
+          class="button small"
+          :class="{ secondary: panel !== 'operations' }"
+          type="button"
+          @click="panel = 'operations'"
+        >
+          操作日志
+        </button>
+        <button
           v-for="kind in kinds"
           :key="kind.key"
           class="button small"
@@ -421,6 +430,7 @@ onMounted(loadOverview)
         </article>
       </section>
       <AdminAccounts v-else-if="panel === 'accounts'" />
+      <AdminOperationLogs v-else-if="panel === 'operations'" />
       <section
         v-else
         class="surface catalog-panel"

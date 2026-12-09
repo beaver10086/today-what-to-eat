@@ -2,8 +2,10 @@ package com.studyroom.service;
 
 import com.studyroom.common.BizException;
 import com.studyroom.common.PageResult;
+import com.studyroom.dto.AdminOperationView;
 import com.studyroom.dto.AdminUserView;
 import com.studyroom.mapper.AppUserMapper;
+import com.studyroom.mapper.OperationLogMapper;
 import com.studyroom.model.AppUser;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -13,10 +15,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class AdminService {
     private final AppUserMapper users;
     private final JdbcTemplate jdbc;
+    private final OperationLogMapper operations;
 
-    public AdminService(AppUserMapper users, JdbcTemplate jdbc) {
+    public AdminService(AppUserMapper users, JdbcTemplate jdbc, OperationLogMapper operations) {
         this.users = users;
         this.jdbc = jdbc;
+        this.operations = operations;
     }
 
     @Transactional(readOnly = true)
@@ -35,6 +39,14 @@ public class AdminService {
         if (user.getRole() != 1 || users.updateMemberStatus(id, status) == 0) {
             throw new BizException(409, "仅可修改普通用户状态");
         }
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult<AdminOperationView> operations(String module, Integer action, Long targetId,
+            int page, int size) {
+        long offset = (page - 1L) * size;
+        return new PageResult<>(operations.selectAdminPage(module, action, targetId, offset, size),
+                operations.countAdminPage(module, action, targetId), page, size);
     }
 
     public Overview overview() {

@@ -3,6 +3,7 @@ package com.studyroom.controller;
 import com.studyroom.common.ApiResponse;
 import com.studyroom.common.AuditAction;
 import com.studyroom.common.PageResult;
+import com.studyroom.dto.AdminOperationView;
 import com.studyroom.dto.AdminUserView;
 import com.studyroom.service.AdminService;
 import com.studyroom.service.AdminService.Overview;
@@ -34,6 +35,16 @@ public class AdminController {
     @GetMapping("/overview")
     public ApiResponse<Overview> overview() {
         return ApiResponse.success(adminService.overview());
+    }
+
+    @GetMapping("/operation-logs")
+    public ApiResponse<PageResult<AdminOperationView>> operationLogs(
+            @RequestParam(required = false) @Size(max = 30) String module,
+            @RequestParam(required = false) @Min(1) @Max(4) Integer action,
+            @RequestParam(required = false) @Positive Long targetId,
+            @RequestParam(defaultValue = "1") @Min(1) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return ApiResponse.success(adminService.operations(module, action, targetId, page, size));
     }
 
     @GetMapping("/users")
