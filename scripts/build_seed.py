@@ -47,9 +47,32 @@ def q(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
+# Main dishes include rice bowls and noodles, regardless of their ingredients.
+category_overrides = {
+    2: "香煎鸡排 奥尔良鸡腿 孜然牛肉 炸鸡块 烤肠 香辣鸡丁 水煮肉片 酸菜鱼 红烧鱼块 清蒸鸡腿 卤鸡腿",
+    3: "鱼香茄子 麻婆豆腐 地三鲜 清炒时蔬 蒜蓉西兰花 手撕包菜 酸辣土豆丝 豆腐蔬菜煲 凉拌木耳 凉拌黄瓜",
+    4: "冬瓜排骨汤 紫菜蛋花汤 玉米排骨汤",
+    5: "鲜肉包 小笼包 烧麦 葱油饼 茶叶蛋 煎饺 锅贴 卤蛋 烤红薯 玉米棒 煎蛋",
+    6: "豆浆 鲜榨橙汁 柠檬茶 珍珠奶茶 美式咖啡 拿铁",
+    7: "水果酸奶碗 红豆双皮奶 杨枝甘露 蛋挞 奶油泡芙 酸奶 绿豆汤 银耳羹 芝麻汤圆 水果拼盘",
+}
+categories = {name: category for category, names in category_overrides.items() for name in names.split()}
+ingredient_keywords = {
+    930016: ("鸡肉", "鸡腿", "鸡胸", "鸡丝", "鸡排", "鸡丁", "滑鸡", "黄焖鸡", "炸鸡"),
+    930017: ("牛肉", "牛柳", "牛腩"),
+    930018: ("红烧肉", "肉丝", "里脊", "卤肉", "瘦肉", "排骨", "肉片", "叉烧"),
+    930019: ("酸菜鱼", "鱼块", "金枪鱼"),
+    930020: ("蛋炒饭", "鸡蛋", "炒蛋", "茶叶蛋", "蛋花", "卤蛋", "煎蛋"),
+    930021: ("豆腐", "豆浆"),
+    930022: ("时蔬", "西兰花", "包菜", "青菜", "蔬菜"),
+    930023: ("酸奶", "奶油", "双皮奶"),
+}
+
+
 lines = [
     "-- 演示用种子数据：名称及价格均为虚构示例，落地时请替换为本校核实数据。",
     "-- 依赖 V1.0.0__init.sql；固定使用 900000 段 ID，便于反复导入和清理。",
+    "SET NAMES utf8mb4;",
     "USE `what_to_eat`;",
     "",
     "INSERT INTO `canteen` (`id`, `canteen_name`, `campus`, `location`, `open_time`, `close_time`, `sort_order`, `status`) VALUES",
@@ -67,7 +90,7 @@ lines += ["", "INSERT INTO `dish` (`id`, `shop_id`, `dish_name`, `price`, `categ
 for i, name in enumerate(dish_names):
     shop_id = 910001 + (i * 7 % 15)
     price = Decimal("6.00") + Decimal(i % 23) * Decimal("0.75")
-    category = [1, 2, 3, 4, 5, 6, 7][i % 7]
+    category = categories.get(name, 1)
     meal_type = [1, 2, 4, 6, 7, 15][i % 6]
     spice = [0, 1, 2, 3][i % 4]
     calorie = 180 + (i * 37 % 620)
@@ -75,14 +98,13 @@ for i, name in enumerate(dish_names):
     lines.append(f"({920001+i}, {shop_id}, {q(name)}, {price:.2f}, {category}, {meal_type}, {spice}, {calorie}, {q(desc)}, {1 if i % 11 == 0 else 0}, 1)" + ("," if i < 99 else ";"))
 
 lines += ["", "INSERT INTO `dish_tag` (`id`, `dish_id`, `tag_id`) VALUES"]
-tag_ids = [tag_id for tag_id, _, _ in tags]
 associations = []
-for i in range(100):
-    first = tag_ids[i % len(tag_ids)]
-    second = tag_ids[(i * 7 + 8) % len(tag_ids)]
-    associations.extend([(first, 0), (second, 1)])
-for n, (tag_id, offset) in enumerate(associations):
-    dish_id = 920001 + n // 2
+for i, name in enumerate(dish_names):
+    matching = [tag_id for tag_id, words in ingredient_keywords.items() if any(word in name for word in words)]
+    if i % 4 == 0:
+        matching.append(930008)
+    associations.extend((920001 + i, tag_id) for tag_id in matching)
+for n, (dish_id, tag_id) in enumerate(associations):
     lines.append(f"({940001+n}, {dish_id}, {tag_id})" + ("," if n < len(associations) - 1 else ";"))
 
 lines += [
@@ -95,7 +117,4 @@ lines += [
 ]
 
 out.write_text("\n".join(lines) + "\n", encoding="utf-8")
-obsolete_notes = Path("docs/sql/V1.0.0__schema-notes.md")
-if obsolete_notes.exists():
-    obsolete_notes.unlink()
 print(f"Wrote {len(canteens)} canteens, {len(shops)} shops, {len(dish_names)} dishes, {len(tags)} tags, and {len(associations)} dish-tag links.")

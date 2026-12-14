@@ -45,6 +45,12 @@ public class DishQuery {
     @Min(0)
     private BigDecimal maxPrice;
 
+    private String keyword;
+    private boolean cheaperFirst;
+
+    public boolean isCheaperFirst() { return cheaperFirst; }
+    public void setCheaperFirst(boolean cheaperFirst) { this.cheaperFirst = cheaperFirst; }
+
     public int getPage() { return page; }
     public void setPage(int page) { this.page = page; }
     public int getSize() { return size; }
@@ -69,4 +75,6 @@ public class DishQuery {
     public void setMinPrice(BigDecimal minPrice) { this.minPrice = minPrice; }
     public BigDecimal getMaxPrice() { return maxPrice; }
     public void setMaxPrice(BigDecimal maxPrice) { this.maxPrice = maxPrice; }
+    public String getKeyword() { return keyword; }
+    public void setKeyword(String keyword) { this.keyword = keyword; }
 }

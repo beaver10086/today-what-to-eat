@@ -67,4 +67,21 @@
     <select id="count" resultType="long">
         SELECT COUNT(*) FROM `operation_log` WHERE `is_deleted` = 0
     </select>
+    <sql id="adminFilter">
+        WHERE log.is_deleted = 0
+        <if test="module != null">AND log.module = #{module}</if>
+        <if test="action != null">AND log.action = #{action}</if>
+        <if test="targetId != null">AND log.target_id = #{targetId}</if>
+    </sql>
+    <select id="selectAdminPage" resultType="com.studyroom.dto.AdminOperationView">
+        SELECT log.id, log.operator_id, operator.username AS operator_name, log.module,
+               log.action, log.target_id, log.create_time
+        FROM operation_log log
+        LEFT JOIN app_user operator ON operator.id = log.operator_id AND operator.is_deleted = 0
+        <include refid="adminFilter"/>
+        ORDER BY log.id DESC LIMIT #{size} OFFSET #{offset}
+    </select>
+    <select id="countAdminPage" resultType="long">
+        SELECT COUNT(*) FROM operation_log log <include refid="adminFilter"/>
+    </select>
 </mapper>

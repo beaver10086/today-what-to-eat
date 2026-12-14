@@ -17,10 +17,7 @@ request.interceptors.response.use(
     if (typeof body?.code === 'number' && body.code !== 0) {
       return Promise.reject(new Error(body.message || '请求失败'))
     }
-    if (body && typeof body === 'object' && 'code' in body && 'data' in body) {
-      return body.data as never
-    }
-    return response
+    return body && 'data' in body ? body.data : response.data
   },
   (error: unknown) => {
     if (axios.isAxiosError(error)) {

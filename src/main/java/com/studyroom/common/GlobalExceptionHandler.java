@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -34,6 +35,11 @@ public class GlobalExceptionHandler {
         // 反序列化/校验失败不落 SQL 日志，这里留一行 WARN 便于定位前端发了什么坏数据
         log.warn("请求参数校验失败: {}", exception.getMessage());
         return ResponseEntity.badRequest().body(ApiResponse.failure(400, "请求参数不合法"));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Void>> handleOversizedUpload(MaxUploadSizeExceededException exception) {
+        return ResponseEntity.badRequest().body(ApiResponse.failure(400, "上传文件过大"));
     }
 
     @ExceptionHandler(Exception.class)

@@ -81,4 +81,25 @@
         UPDATE `app_user` SET `last_login_time` = CURRENT_TIMESTAMP, `update_time` = CURRENT_TIMESTAMP
         WHERE `id` = #{id} AND `is_deleted` = 0
     </update>
+    <sql id="adminFilter">
+        WHERE is_deleted = 0
+        <if test="keyword != ''">
+            AND (LOCATE(#{keyword}, username) > 0 OR LOCATE(#{keyword}, nickname) > 0)
+        </if>
+        <if test="status != null">
+            AND status = #{status}
+        </if>
+    </sql>
+    <select id="selectAdminPage" resultType="com.studyroom.dto.AdminUserView">
+        SELECT id, username, nickname, role, status FROM app_user
+        <include refid="adminFilter"/>
+        ORDER BY id DESC LIMIT #{size} OFFSET #{offset}
+    </select>
+    <select id="countAdminPage" resultType="long">
+        SELECT COUNT(*) FROM app_user <include refid="adminFilter"/>
+    </select>
+    <update id="updateMemberStatus">
+        UPDATE app_user SET status = #{status}
+        WHERE id = #{id} AND is_deleted = 0 AND role = 1
+    </update>
 </mapper>

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.studyroom.dto.DishTagWeight;
 import com.studyroom.dto.DishView;
+import com.studyroom.ai.RecommendationRanker;
 import com.studyroom.dto.RecommendationRequest;
 import com.studyroom.dto.RecommendationView;
 import com.studyroom.mapper.DishTagMapper;
@@ -48,13 +49,15 @@ class RecommendationServiceTest {
     @Mock
     private RestaurantService restaurantService;
 
+    @Mock private RecommendationRanker ranker;
+
     private RecommendationService service;
 
     @BeforeEach
     void setUp() {
         service = new RecommendationService(recommendationMapper, itemMapper, feedbackMapper,
                 preferenceMapper, profileMapper, dishTagMapper, canteenService, restaurantService,
-                new RuleBasedAgentTextService());
+                new RuleBasedAgentTextService(), ranker);
         Preference preference = new Preference();
         preference.setUserId(7L);
         preference.setMaxSpiceLevel(2);
@@ -113,6 +116,6 @@ class RecommendationServiceTest {
     private static DishView dish(Long id, String name, String rating) {
         return new DishView(id, 2L, "一号档口", 3L, "东区食堂", name,
                 new BigDecimal("12.00"), 2, 2, 0, 500, "", null, 0, 1,
-                new BigDecimal(rating));
+                new BigDecimal(rating), null, null);
     }
 }

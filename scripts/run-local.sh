@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
 # run-local.sh — 一键拉起“今天吃什么”本地环境（MySQL 隔离实例 + 后端 + 前端）
 # 用法： bash scripts/run-local.sh
-# 适配本机：Maven 的 mvn 命令损坏（改用 classworlds launcher）；MySQL 5.7 默认实例有密码（改用 3308 隔离实例）
+# 使用独立的本地开发数据库，默认监听 3308。
 
-set -u
+set -eu
 
 # ---------- 路径配置 ----------
-PROJ="D:/qq/软件测试/大作业/wte"
-MVN_HOME="D:/apache-maven-3.9.14-bin/apache-maven-3.9.14"
-MYSQL_BIN="D:/MySQL/MySQL Server 5.7/bin"
-MYSQL_DATADIR="D:/mysql-wte"
-MYSQL_PORT=3308
+PROJ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MYSQL_BIN="${MYSQL_BIN:-D:/MySQL/MySQL Server 5.7/bin}"
+MYSQL_DATADIR="${MYSQL_DATADIR:-D:/mysql-wte}"
+MYSQL_PORT="${MYSQL_PORT:-3308}"
 BACKEND_PORT=8080
 FRONTEND_PORT=5173
 
@@ -39,23 +38,30 @@ wait_for() {
 echo "==> 项目目录: $PROJ"
 
 # ---------- 1. MySQL（隔离实例 3308） ----------
-if "$MYSQL_BIN/mysql.exe" -uroot -P$MYSQL_PORT -e "SELECT 1;" >/dev/null 2>&1; then
-  echo "[MySQL] 3308 已在运行，跳过"
-else
+mysql_local() {
+  "$MYSQL_BIN/mysql.exe" --default-character-set=utf8mb4 -h 127.0.0.1 -uroot -P "$MYSQL_PORT" "$@"
+}
+
+if ! mysql_local -e "SELECT 1;" >/dev/null 2>&1; then
   echo "[MySQL] 启动隔离实例 (datadir=$MYSQL_DATADIR, port=$MYSQL_PORT) ..."
   if [ ! -d "$MYSQL_DATADIR/mysql" ]; then
     echo "      数据目录未初始化，执行 --initialize-insecure ..."
     "$MYSQL_BIN/mysqld.exe" --initialize-insecure --datadir="$MYSQL_DATADIR" >/dev/null 2>&1
   fi
-  "$MYSQL_BIN/mysqld.exe" --datadir="$MYSQL_DATADIR" --port=$MYSQL_PORT --console > "$PROJ/mysql-3308.log" 2>&1 &
-  wait_for "http://localhost:$MYSQL_PORT/" "MySQL" 30 || true
-  if ! "$MYSQL_BIN/mysql.exe" -uroot -P$MYSQL_PORT -e "USE what_to_eat;" >/dev/null 2>&1; then
-    echo "      初始化库与种子数据 ..."
-    "$MYSQL_BIN/mysql.exe" -uroot -P$MYSQL_PORT < "$PROJ/docs/sql/V1.0.0__init.sql"
-    "$MYSQL_BIN/mysql.exe" -uroot -P$MYSQL_PORT < "$PROJ/docs/sql/V1.0.1__seed.sql"
-  fi
-  echo "[MySQL] 就绪"
+  "$MYSQL_BIN/mysqld.exe" --datadir="$MYSQL_DATADIR" --port="$MYSQL_PORT" --bind-address=127.0.0.1 --console > "$PROJ/mysql-3308.log" 2>&1 &
+  for ((attempt=0; attempt<30; attempt++)); do
+    if mysql_local -e "SELECT 1;" >/dev/null 2>&1; then break; fi
+    sleep 1
+  done
 fi
+mysql_local -e "SELECT 1;" >/dev/null
+if ! mysql_local -e "USE what_to_eat;" >/dev/null 2>&1; then
+  echo "      初始化库与种子数据 ..."
+  mysql_local < "$PROJ/docs/sql/V1.0.0__init.sql"
+  mysql_local < "$PROJ/docs/sql/V1.0.1__seed.sql"
+fi
+mysql_local < "$PROJ/docs/sql/V1.0.3__menu_metadata.sql"
+echo "[MySQL] 就绪"
 
 # ---------- 2. 后端 ----------
 if [ -n "${JAR:-}" ] && http_ok "http://localhost:$BACKEND_PORT/api/health"; then
@@ -63,11 +69,7 @@ if [ -n "${JAR:-}" ] && http_ok "http://localhost:$BACKEND_PORT/api/health"; the
 else
   if [ -z "${JAR:-}" ]; then
     echo "[Backend] 未找到 fat jar，开始打包 ..."
-    java -Dmaven.multiModuleProjectDirectory="$PROJ" \
-         -Dmaven.home="$MVN_HOME" \
-         -Dclassworlds.conf="$MVN_HOME/bin/m2.conf" \
-         -classpath "$MVN_HOME/boot/plexus-classworlds-2.9.0.jar" \
-         org.codehaus.plexus.classworlds.launcher.Launcher package -DskipTests
+    (cd "$PROJ" && mvn package)
     JAR=$(ls "$PROJ"/target/what-to-eat-*.jar 2>/dev/null | head -1)
   fi
   echo "[Backend] 启动 $JAR (port=$BACKEND_PORT) ..."

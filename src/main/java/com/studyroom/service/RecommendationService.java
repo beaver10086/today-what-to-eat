@@ -1,5 +1,6 @@
 package com.studyroom.service;
 
+import com.studyroom.ai.RecommendationRanker;
 import com.studyroom.common.BizException;
 import com.studyroom.dto.DishTagWeight;
 import com.studyroom.dto.DishView;
@@ -40,6 +41,7 @@ public class RecommendationService {
     private static final BigDecimal MAX_WEIGHT = new BigDecimal("10.00");
     private static final BigDecimal MIN_WEIGHT = new BigDecimal("-10.00");
     private static final String[] MEAL_NAMES = { "早餐", "午餐", "晚餐", "夜宵" };
+    private static final int MODEL_CANDIDATE_LIMIT = 20;
     private final RecommendationMapper recommendationMapper;
     private final RecommendationItemMapper itemMapper;
     private final FeedbackRecordMapper feedbackMapper;
@@ -49,6 +51,7 @@ public class RecommendationService {
     private final CanteenService canteenService;
     private final RestaurantService restaurantService;
     private final RuleBasedAgentTextService agentTextService;
+    private final RecommendationRanker ranker;
 
     public RecommendationService(RecommendationMapper recommendationMapper,
                                  RecommendationItemMapper itemMapper,
@@ -58,7 +61,8 @@ public class RecommendationService {
                                  DishTagMapper dishTagMapper,
                                  CanteenService canteenService,
                                  RestaurantService restaurantService,
-                                 RuleBasedAgentTextService agentTextService) {
+                                 RuleBasedAgentTextService agentTextService,
+                                 RecommendationRanker ranker) {
         this.recommendationMapper = recommendationMapper;
         this.itemMapper = itemMapper;
         this.feedbackMapper = feedbackMapper;
@@ -68,6 +72,7 @@ public class RecommendationService {
         this.canteenService = canteenService;
         this.restaurantService = restaurantService;
         this.agentTextService = agentTextService;
+        this.ranker = ranker;
     }
 
     @Transactional
@@ -159,8 +164,24 @@ public class RecommendationService {
         if (scored.isEmpty()) {
             throw new BizException(404, "没有符合当前忌口和画像的菜品");
         }
-        int limit = request.limit() == null ? 5 : request.limit();
+        int limit = Math.min(scored.size(), request.limit() == null ? 5 : request.limit());
         List<ScoredDish> selected = scored.stream().limit(limit).toList();
+        boolean modelEnabled = ranker.enabled();
+        List<Long> rankedIds = List.of();
+        if (modelEnabled) {
+            Map<Long, ScoredDish> shortlist = new LinkedHashMap<>();
+            scored.stream().limit(Math.max(limit, MODEL_CANDIDATE_LIMIT))
+                    .forEach(item -> shortlist.put(item.dish().id(), item));
+            List<RecommendationRanker.Candidate> modelCandidates = shortlist.values().stream()
+                    .map(item -> new RecommendationRanker.Candidate(
+                            item.dish().id(), item.dish().dishName(), item.reason(), item.score()))
+                    .toList();
+            rankedIds = ranker.rank(modelCandidates, limit);
+            if (!rankedIds.isEmpty()) {
+                selected = rankedIds.stream().map(shortlist::get).toList();
+            }
+        }
+        boolean modelUsed = !rankedIds.isEmpty();
         Recommendation recommendation = new Recommendation();
         recommendation.setRequestNo(UUID.randomUUID().toString().replace("-", ""));
         recommendation.setUserId(userId);
@@ -169,8 +190,13 @@ public class RecommendationService {
         recommendation.setMealType(request.mealType() != null ? request.mealType()
                 : primaryMealType(mealMask));
         recommendation.setBudgetMax(budgetMax);
-        recommendation.setSource(2);
-        recommendation.setIsFallback(0);
+        recommendation.setSource(modelUsed ? 1 : 2);
+        recommendation.setIsFallback(modelEnabled && !modelUsed ? 1 : 0);
+        if (modelUsed) {
+            String modelName = ranker.modelName();
+            recommendation.setLlmModel(modelName.substring(0, Math.min(modelName.length(), 50)));
+            recommendation.setPromptVersion(RecommendationRanker.PROMPT_VERSION);
+        }
         recommendation.setCostMs((int) Math.max(0, (System.nanoTime() - started) / 1_000_000));
         recommendationMapper.insert(recommendation);
         List<RecommendedDishView> views = new ArrayList<>();

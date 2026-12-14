@@ -17,10 +17,28 @@ const router = createRouter({
       meta: { title: '档口详情' },
     },
     {
+      path: '/canteens/:id',
+      name: 'canteen-detail',
+      component: () => import('../views/CanteenDetailView.vue'),
+      meta: { title: '食堂菜单' },
+    },
+    {
+      path: '/dishes/:id',
+      name: 'dish-detail',
+      component: () => import('../views/DishDetailView.vue'),
+      meta: { title: '菜品详情' },
+    },
+    {
       path: '/admin',
       name: 'admin',
       component: () => import('../views/AdminView.vue'),
-      meta: { title: '数据管理', requiresAdmin: true },
+      meta: { title: '数据管理', requiresAdmin: true, adminLayout: true },
+    },
+    {
+      path: '/admin/login',
+      name: 'admin-login',
+      component: () => import('../views/LoginView.vue'),
+      meta: { title: '管理员登录', adminLayout: true },
     },
     {
       path: '/login',
@@ -57,8 +75,10 @@ const router = createRouter({
 
 router.beforeEach((to) => {
   const auth = useAuthStore()
-  if (to.meta.requiresAdmin && !auth.isAdmin)
-    return { name: 'login', query: { redirect: to.fullPath } }
+  if (auth.isLoggedIn && auth.isAdmin)
+    return to.name === 'admin' || to.meta.requiresAdmin ? true : { name: 'admin' }
+  if (to.meta.requiresAdmin)
+    return { name: 'admin-login' }
   if (to.meta.requiresAuth && !auth.isLoggedIn)
     return { name: 'login', query: { redirect: to.fullPath } }
   return true

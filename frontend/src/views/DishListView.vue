@@ -2,8 +2,16 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { showToast } from 'vant'
 import { useRouter } from 'vue-router'
-import { listCanteens, listDishes, listRestaurants, listShops, listTags } from '../api/data'
-import type { Canteen, Dish, DishFilters, Restaurant, Shop, Tag } from '../api/data'
+import {
+  getRandomDish,
+  listCanteens,
+  listDishes,
+  listRestaurants,
+  listShops,
+  listTags,
+  searchByNaturalLanguage,
+} from '../api/data'
+import type { Canteen, Dish, DishFilters, Restaurant, SearchIntent, Shop, Tag } from '../api/data'
 import { useAuthStore } from '../stores/auth'
 import { useFavorites } from '../composables/useFavorites'
 
@@ -23,7 +31,14 @@ const router = useRouter()
 const favorites = useFavorites(1, auth, router)
 const dishes = ref<Dish[]>([])
 const total = ref(0)
+const pickingRandom = ref(false)
+const randomDish = ref<Dish | null>(null)
+const decisionHero = ref<{ scrollIntoView: () => void } | null>(null)
 const state = ref<'loading' | 'ready' | 'empty' | 'error'>('loading')
+const naturalQuery = ref('')
+const naturalIntent = ref<SearchIntent | null>(null)
+const naturalNotice = ref('')
+const naturalLoading = ref(false)
 const filters = reactive({
   canteenId: '',
   restaurantId: '',
@@ -79,7 +94,11 @@ function toggleMeal(value: number) {
 }
 
 async function search(reset = true) {
-  if (reset) page.value = 1
+  if (reset) {
+    page.value = 1
+    naturalIntent.value = null
+    naturalNotice.value = ''
+  }
   state.value = 'loading'
   const params: DishFilters = { page: page.value, size }
   if (filters.canteenId) params.canteenId = Number(filters.canteenId)
@@ -102,7 +121,57 @@ async function search(reset = true) {
   }
 }
 
+async function searchNaturally(reset = true) {
+  if (!naturalQuery.value.trim()) return
+  if (reset) page.value = 1
+  naturalLoading.value = true
+  state.value = 'loading'
+  try {
+    const result = await searchByNaturalLanguage(naturalQuery.value.trim(), page.value)
+    naturalIntent.value = result.conditions
+    naturalNotice.value = result.notice
+    dishes.value = result.result.records
+    total.value = result.result.total
+    state.value = dishes.value.length ? 'ready' : 'empty'
+  } catch {
+    state.value = 'error'
+    naturalNotice.value = '自然语言筛选暂时不可用，请检查网络或重试。'
+  } finally {
+    naturalLoading.value = false
+  }
+}
+
+async function pickRandomDish() {
+  if (pickingRandom.value) return
+  pickingRandom.value = true
+  randomDish.value = null
+  try {
+    const params: DishFilters = {}
+    if (filters.canteenId) params.canteenId = Number(filters.canteenId)
+    if (filters.shopId) params.shopId = Number(filters.shopId)
+    if (filters.category) params.category = Number(filters.category)
+    if (filters.spiceLevel) params.spiceLevel = Number(filters.spiceLevel)
+    if (filters.mealType) params.mealType = Number(filters.mealType)
+    if (filters.tagId) params.tagId = Number(filters.tagId)
+    if (filters.minPrice) params.minPrice = Number(filters.minPrice)
+    if (filters.maxPrice) params.maxPrice = Number(filters.maxPrice)
+    randomDish.value = await getRandomDish(params)
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : '暂时没有符合条件的菜品')
+  } finally {
+    pickingRandom.value = false
+  }
+}
+
+function drawFromShortcut() {
+  decisionHero.value?.scrollIntoView()
+  void pickRandomDish()
+}
+
 function clearFilters() {
+  naturalQuery.value = ''
+  naturalIntent.value = null
+  naturalNotice.value = ''
   Object.assign(filters, {
     canteenId: '',
     restaurantId: '',
@@ -137,14 +206,14 @@ function mealLabel(mask: number) {
 function previousPage() {
   if (page.value > 1) {
     page.value -= 1
-    void search(false)
+    void (naturalIntent.value ? searchNaturally(false) : search(false))
   }
 }
 
 function nextPage() {
   if (page.value < Math.ceil(total.value / size)) {
     page.value += 1
-    void search(false)
+    void (naturalIntent.value ? searchNaturally(false) : search(false))
   }
 }
 
@@ -156,23 +225,216 @@ watch(() => auth.isLoggedIn, favorites.refresh, { immediate: true })
 </script>
 
 <template>
-  <main class="page">
-    <header class="page-heading">
+  <main class="page dining-home">
+    <header
+      id="meal-decision"
+      ref="decisionHero"
+      class="page-heading decision-hero"
+    >
       <div>
         <span class="eyebrow">A GOOD MEAL STARTS HERE</span>
-        <h1>找一份合口味的</h1>
-        <p>先选食堂、再选餐厅和档口，按需筛选今天想吃的那一餐。</p>
+        <h1>今天到底<em>吃什么？</em></h1>
+        <p>先选食堂、再选餐厅和档口，按需筛选；选择太多就抽一道试试。</p>
+        <button
+          class="button decision-button"
+          type="button"
+          :disabled="pickingRandom"
+          @click="pickRandomDish"
+        >
+          {{ pickingRandom ? '正在抽取…' : randomDish ? '再来一份灵感' : '帮我决定吃什么' }}
+        </button>
       </div>
       <div
-        class="plate-badge"
-        aria-hidden="true"
+        class="decision-stage"
+        :aria-busy="pickingRandom"
       >
-        🥢
+        <article
+          v-if="randomDish"
+          :key="randomDish.id"
+          class="decision-result"
+        >
+          <img
+            v-if="randomDish.imageUrl"
+            :src="randomDish.imageUrl"
+            :alt="randomDish.dishName"
+          />
+          <div>
+            <p role="status">今日美味已揭晓</p>
+            <h2>{{ randomDish.dishName }}</h2>
+            <p>¥{{ Number(randomDish.price).toFixed(2) }} · {{ randomDish.shopName }}</p>
+            <RouterLink :to="`/dishes/${randomDish.id}`">查看菜品详情 →</RouterLink>
+          </div>
+        </article>
+        <svg
+          v-else
+          class="decision-bowl"
+          :class="{ drawing: pickingRandom }"
+          viewBox="0 0 280 195"
+          aria-hidden="true"
+        >
+          <path
+            d="M27 137h226M32 154h216M53 171h174"
+            stroke="#292524"
+            stroke-width="2"
+            opacity=".2"
+          />
+          <path
+            d="m104 91 119-66m-102 68 111-49"
+            stroke="#292524"
+            stroke-width="9"
+            stroke-linecap="round"
+          />
+          <path
+            d="M59 93h162c-5 43-29 65-81 65S65 136 59 93Z"
+            fill="#ff6b35"
+            stroke="#292524"
+            stroke-width="4"
+          />
+          <ellipse
+            cx="140"
+            cy="91"
+            rx="81"
+            ry="22"
+            fill="#fff8ed"
+            stroke="#292524"
+            stroke-width="4"
+          />
+          <path
+            d="M85 94c17-20 31-20 46 0s32-18 46-4 22 7 28 2"
+            fill="none"
+            stroke="#a5421b"
+            stroke-width="4"
+            stroke-linecap="round"
+          />
+          <path
+            d="m99 79 18 7m27-8 18 8m12-7 16 5"
+            stroke="#337656"
+            stroke-width="6"
+            stroke-linecap="round"
+          />
+          <path
+            d="M115 159h50l-7 12h-36Z"
+            fill="#79c99e"
+            stroke="#292524"
+            stroke-width="4"
+          />
+          <path
+            d="M54 32v27M41 46h26m172 46v22m-11-11h22"
+            stroke="#292524"
+            stroke-width="3"
+            stroke-linecap="round"
+          />
+        </svg>
       </div>
     </header>
 
+    <nav class="discovery-nav" aria-label="菜品功能导航">
+      <a href="#natural-search">一句话找菜</a>
+      <a href="#locations">按地点查看</a>
+      <a href="#filters">筛选菜品</a>
+      <a href="#menu">全部菜品</a>
+      <button type="button" :disabled="pickingRandom" @click="drawFromShortcut">随机推荐</button>
+      <RouterLink class="discovery-favorites-link" to="/favorites">我的收藏</RouterLink>
+      <RouterLink v-if="auth.isAdmin" to="/admin">后台管理</RouterLink>
+    </nav>
+
+    <section
+      class="natural-search surface"
+      id="natural-search"
+      aria-label="自然语言找菜"
+    >
+      <div>
+        <h2>一句话找菜</h2>
+      </div>
+      <form
+        class="natural-search-form"
+        @submit.prevent="searchNaturally()"
+      >
+        <input
+          v-model="naturalQuery"
+          aria-label="用一句话描述筛选条件"
+          maxlength="500"
+          placeholder="例如：20 元以内、不辣的午餐"
+        >
+        <button
+          class="button"
+          type="submit"
+          :disabled="naturalLoading"
+        >
+          {{ naturalLoading ? '正在理解…' : '帮我找菜' }}
+        </button>
+      </form>
+      <p
+        v-if="naturalNotice"
+        class="natural-notice"
+        aria-live="polite"
+      >
+        {{ naturalNotice }}
+      </p>
+      <div
+        v-if="naturalIntent"
+        class="intent-chips"
+        aria-label="识别到的条件"
+      >
+        <span
+          v-if="naturalIntent.budgetMax != null"
+          class="pill"
+        >预算 ≤ ¥{{ naturalIntent.budgetMax }}</span>
+        <span
+          v-if="naturalIntent.maxSpiceLevel != null"
+          class="pill"
+        >辣度 ≤ {{ ['不辣', '微辣', '中辣', '重辣'][naturalIntent.maxSpiceLevel] }}</span>
+        <span
+          v-if="naturalIntent.canteenKeyword"
+          class="pill"
+        >{{
+          naturalIntent.canteenKeyword
+        }}</span>
+        <span
+          v-if="naturalIntent.shopKeyword"
+          class="pill"
+        >{{ naturalIntent.shopKeyword }}</span>
+        <span
+          v-if="naturalIntent.mealType"
+          class="pill"
+        >{{
+          { 1: '早餐', 2: '午餐', 4: '晚餐', 8: '夜宵' }[naturalIntent.mealType]
+        }}</span>
+        <span
+          v-if="naturalIntent.keyword"
+          class="pill"
+        >关键词：{{ naturalIntent.keyword }}</span>
+        <span
+          v-if="naturalIntent.nearby"
+          class="pill"
+        >优先附近</span>
+      </div>
+    </section>
+
+    <section
+      v-if="canteens.length"
+      class="canteen-strip"
+      id="locations"
+      aria-label="按食堂浏览"
+    >
+      <div class="canteen-strip-heading">
+        <span class="eyebrow">按地点探索</span><span>食堂 · 门店 · 菜品</span>
+      </div>
+      <div class="canteen-strip-list">
+        <RouterLink
+          v-for="canteen in canteens"
+          :key="canteen.id"
+          :to="`/canteens/${canteen.id}`"
+          class="canteen-chip"
+        >
+          <span aria-hidden="true">🏫</span><span><strong>{{ canteen.canteenName }}</strong><small>{{ canteen.campus }}</small></span><span aria-hidden="true">→</span>
+        </RouterLink>
+      </div>
+    </section>
+
     <section
       class="filter-panel surface"
+      id="filters"
       aria-label="菜品筛选"
     >
       <div class="filter-group">
@@ -356,11 +618,19 @@ watch(() => auth.isLoggedIn, favorites.refresh, { immediate: true })
         >
           重置
         </button>
+        <button
+          class="button random-dish-button"
+          :disabled="pickingRandom"
+          type="button"
+          @click="drawFromShortcut"
+        >
+          {{ pickingRandom ? '正在挑选…' : '帮我随机挑一份' }}
+        </button>
       </div>
     </section>
 
     <div class="result-line">
-      <span>今日菜单</span><span>共 {{ total }} 道</span>
+      <span id="menu">全部菜品 · 今日菜单</span><span>共 {{ total }} 道</span>
     </div>
     <div
       v-if="state === 'loading'"
@@ -407,12 +677,14 @@ watch(() => auth.isLoggedIn, favorites.refresh, { immediate: true })
         v-for="dish in dishes"
         :key="dish.id"
         class="dish-card"
+        :data-category="dish.category"
       >
-        <div class="dish-visual">
+        <RouterLink class="dish-visual" :to="`/dishes/${dish.id}`" :aria-label="`查看${dish.dishName}详情`">
           <img
             v-if="dish.imageUrl"
             :src="dish.imageUrl"
             :alt="dish.dishName"
+            loading="lazy"
           >
           <span
             v-else
@@ -420,10 +692,14 @@ watch(() => auth.isLoggedIn, favorites.refresh, { immediate: true })
           >{{
             ['🍜', '🥘', '🥗', '🍲', '🥟', '🧋', '🍮'][dish.category - 1] || '🍽️'
           }}</span>
-        </div>
+        </RouterLink>
         <div class="dish-body">
           <div class="dish-topline">
-            <h2>{{ dish.dishName }}</h2>
+            <h2>
+              <RouterLink :to="`/dishes/${dish.id}`">
+                {{ dish.dishName }}
+              </RouterLink>
+            </h2>
             <div class="dish-card-actions">
               <span class="price">¥{{ Number(dish.price).toFixed(2) }}</span>
               <button
@@ -447,9 +723,18 @@ watch(() => auth.isLoggedIn, favorites.refresh, { immediate: true })
               class="pill"
             >招牌</span>
           </div>
+          <p
+            v-if="dish.description"
+            class="dish-description"
+          >
+            {{ dish.description }}
+          </p>
           <div class="dish-location">
             <RouterLink :to="`/shops/${dish.shopId}`">
-              {{ dish.shopName }} · {{ dish.canteenName }}
+              {{ dish.shopName }}
+            </RouterLink>
+            <RouterLink :to="`/canteens/${dish.canteenId}`">
+              {{ dish.canteenName }}
             </RouterLink>
             <span>{{ mealLabel(dish.mealType) }}</span>
           </div>
