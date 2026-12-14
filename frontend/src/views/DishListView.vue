@@ -148,10 +148,11 @@ async function pickRandomDish() {
   try {
     const params: DishFilters = {}
     if (filters.canteenId) params.canteenId = Number(filters.canteenId)
+    if (filters.restaurantId) params.restaurantId = Number(filters.restaurantId)
     if (filters.shopId) params.shopId = Number(filters.shopId)
     if (filters.category) params.category = Number(filters.category)
     if (filters.spiceLevel) params.spiceLevel = Number(filters.spiceLevel)
-    if (filters.mealType) params.mealType = Number(filters.mealType)
+    if (filters.mealTypes.length) params.mealTypes = [...filters.mealTypes]
     if (filters.tagId) params.tagId = Number(filters.tagId)
     if (filters.minPrice) params.minPrice = Number(filters.minPrice)
     if (filters.maxPrice) params.maxPrice = Number(filters.maxPrice)
