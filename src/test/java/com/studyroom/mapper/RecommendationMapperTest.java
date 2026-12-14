@@ -23,13 +23,13 @@ class RecommendationMapperTest {
         jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS canteen (id BIGINT PRIMARY KEY,"
                 + " canteen_name VARCHAR(50), status TINYINT, is_deleted TINYINT)");
         jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS shop (id BIGINT PRIMARY KEY, canteen_id BIGINT,"
-                + " shop_name VARCHAR(50), status TINYINT, is_deleted TINYINT)");
+                + " restaurant_id BIGINT, shop_name VARCHAR(50), status TINYINT, is_deleted TINYINT)");
         jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS dish (id BIGINT PRIMARY KEY, shop_id BIGINT,"
                 + " dish_name VARCHAR(60), price DECIMAL(8,2), category TINYINT, meal_type TINYINT,"
                 + " spice_level TINYINT, calorie INT, description VARCHAR(200), image_url VARCHAR(255),"
                 + " is_signature TINYINT, is_available TINYINT, rating DECIMAL(2,1), is_deleted TINYINT)");
         jdbcTemplate.update("INSERT INTO canteen VALUES (1, '东区食堂', 1, 0)");
-        jdbcTemplate.update("INSERT INTO shop VALUES (2, 1, '一号档口', 1, 0)");
+        jdbcTemplate.update("INSERT INTO shop VALUES (2, 1, 9, '一号档口', 1, 0)");
         jdbcTemplate.update("INSERT INTO dish VALUES (101, 2, '适配晚餐', 12.00, 2, 4, 1, 500,"
                 + " '测试菜品', NULL, 0, 1, 4.5, 0)");
         jdbcTemplate.update("INSERT INTO dish VALUES (102, 2, '辣度超标', 12.00, 2, 4, 3, 500,"
@@ -41,7 +41,7 @@ class RecommendationMapperTest {
     @Test
     void candidateQueryAppliesMealSpiceBudgetAndAvailabilityFilters() {
         List<DishView> candidates = recommendationMapper.selectCandidates(4, 2,
-                new BigDecimal("10.00"), new BigDecimal("20.00"), 0, List.of(), List.of());
+                new BigDecimal("10.00"), new BigDecimal("20.00"), 0, List.of(), List.of(), null, null);
 
         assertThat(candidates).extracting(DishView::id).containsExactly(101L);
         assertThat(candidates.get(0).shopName()).isEqualTo("一号档口");

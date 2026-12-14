@@ -5,6 +5,7 @@
         INSERT INTO `shop`
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="canteenId != null">`canteen_id`,</if>
+            <if test="restaurantId != null">`restaurant_id`,</if>
             <if test="shopName != null">`shop_name`,</if>
             <if test="locationDesc != null">`location_desc`,</if>
             <if test="openTime != null">`open_time`,</if>
@@ -21,6 +22,7 @@
         VALUES
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="canteenId != null">#{canteenId},</if>
+            <if test="restaurantId != null">#{restaurantId},</if>
             <if test="shopName != null">#{shopName},</if>
             <if test="locationDesc != null">#{locationDesc},</if>
             <if test="openTime != null">#{openTime},</if>
@@ -38,6 +40,7 @@
     <select id="selectById" resultType="com.studyroom.model.Shop">
         SELECT `id`,
         `canteen_id`,
+        `restaurant_id`,
         `shop_name`,
         `location_desc`,
         `open_time`,
@@ -56,6 +59,7 @@
     </select>
     <update id="update">
         UPDATE `shop` SET `canteen_id` = #{canteenId},
+        `restaurant_id` = #{restaurantId},
         `shop_name` = #{shopName},
         `location_desc` = #{locationDesc},
         `open_time` = #{openTime},
@@ -77,6 +81,7 @@
     <select id="selectPage" resultType="com.studyroom.model.Shop">
         SELECT `id`,
         `canteen_id`,
+        `restaurant_id`,
         `shop_name`,
         `location_desc`,
         `open_time`,
@@ -99,5 +104,8 @@
     </select>
     <select id="countByCanteenId" resultType="long">
         SELECT COUNT(*) FROM `shop` WHERE `canteen_id` = #{canteenId} AND `is_deleted` = 0
+    </select>
+    <select id="countByRestaurantId" resultType="long">
+        SELECT COUNT(*) FROM `shop` WHERE `restaurant_id` = #{restaurantId} AND `is_deleted` = 0
     </select>
 </mapper>

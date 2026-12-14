@@ -123,10 +123,18 @@
         AND s.`is_deleted` = 0 AND s.`status` = 1
         AND c.`is_deleted` = 0 AND c.`status` = 1
         <if test="query.canteenId != null">AND c.`id` = #{query.canteenId}</if>
+        <if test="query.restaurantId != null">AND s.`restaurant_id` = #{query.restaurantId}</if>
         <if test="query.shopId != null">AND d.`shop_id` = #{query.shopId}</if>
         <if test="query.category != null">AND d.`category` = #{query.category}</if>
         <if test="query.spiceLevel != null">AND d.`spice_level` &lt;= #{query.spiceLevel}</if>
         <if test="query.mealType != null">AND (d.`meal_type` &amp; #{query.mealType}) &gt; 0</if>
+        <if test="query.mealTypes != null and query.mealTypes.size() > 0">
+            AND (
+            <foreach collection="query.mealTypes" item="mt" open="(" separator=" OR " close=")">
+                (d.`meal_type` &amp; #{mt}) &gt; 0
+            </foreach>
+            )
+        </if>
         <if test="query.minPrice != null">AND d.`price` &gt;= #{query.minPrice}</if>
         <if test="query.maxPrice != null">AND d.`price` &lt;= #{query.maxPrice}</if>
         <if test="query.tagId != null">

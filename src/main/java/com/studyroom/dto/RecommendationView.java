@@ -5,5 +5,5 @@ import java.util.List;
 
 public record RecommendationView(Long id, String requestNo, Integer mealType, BigDecimal budgetMax,
                                  Integer source, Integer isFallback, Integer costMs,
-                                 List<RecommendedDishView> items) {
+                                 String aiSummary, List<RecommendedDishView> items) {
 }

@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.studyroom.dto.DishTagWeight;
@@ -42,13 +43,18 @@ class RecommendationServiceTest {
     private UserTasteProfileMapper profileMapper;
     @Mock
     private DishTagMapper dishTagMapper;
+    @Mock
+    private CanteenService canteenService;
+    @Mock
+    private RestaurantService restaurantService;
 
     private RecommendationService service;
 
     @BeforeEach
     void setUp() {
         service = new RecommendationService(recommendationMapper, itemMapper, feedbackMapper,
-                preferenceMapper, profileMapper, dishTagMapper);
+                preferenceMapper, profileMapper, dishTagMapper, canteenService, restaurantService,
+                new RuleBasedAgentTextService());
         Preference preference = new Preference();
         preference.setUserId(7L);
         preference.setMaxSpiceLevel(2);
@@ -59,7 +65,7 @@ class RecommendationServiceTest {
         when(preferenceMapper.selectByUserId(7L)).thenReturn(preference);
         when(profileMapper.selectByUserId(7L)).thenReturn(List.of(profile(11L, "5.00")));
         when(recommendationMapper.selectCandidates(anyInt(), anyInt(), any(), any(), anyInt(),
-                anyList(), anyList())).thenReturn(List.of(dish(101L, "普通菜", "4.0"),
+                anyList(), anyList(), any(), any())).thenReturn(List.of(dish(101L, "普通菜", "4.0"),
                 dish(102L, "偏好菜", "4.0")));
         when(dishTagMapper.selectTagsByDishIds(anyList(), eq(7L))).thenReturn(List.of(
                 new DishTagWeight(101L, 12L, "清淡", BigDecimal.ZERO),
@@ -73,12 +79,27 @@ class RecommendationServiceTest {
 
     @Test
     void ranksDishesByTasteProfileAndPersistsRecommendationItems() {
-        RecommendationView result = service.recommend(7L, new RecommendationRequest(2, 2, null, null));
+        RecommendationView result = service.recommend(7L,
+                new RecommendationRequest(2, null, null, null, 5, null, null, null));
 
         assertThat(result.id()).isEqualTo(501L);
         assertThat(result.source()).isEqualTo(2);
         assertThat(result.items()).extracting(item -> item.dish().id()).containsExactly(102L, 101L);
         assertThat(result.items().get(0).reason()).contains("酸甜");
+    }
+
+    @Test
+    void combinesMealBitmaskAndPersistsPrimaryMealType() {
+        RecommendationView result = service.recommend(7L,
+                new RecommendationRequest(null, List.of(1, 4), null, null, 5, null, null, null));
+
+        assertThat(result.mealType()).isEqualTo(1); // 早(1)+晚(4) 掩码=5，落库取最早时段序数1
+        assertThat(result.aiSummary()).contains("早餐").contains("晚餐");
+        // 验证传给候选查询的时段掩码为 1|4=5
+        org.mockito.ArgumentCaptor<Integer> mask = org.mockito.ArgumentCaptor.forClass(Integer.class);
+        verify(recommendationMapper).selectCandidates(mask.capture(), anyInt(), any(), any(),
+                anyInt(), anyList(), anyList(), any(), any());
+        assertThat(mask.getValue()).isEqualTo(5);
     }
 
     private static UserTasteProfile profile(Long tagId, String weight) {

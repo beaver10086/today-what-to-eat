@@ -3,6 +3,7 @@ package com.studyroom.dto;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.math.BigDecimal;
+import java.util.List;
 
 public class DishQuery {
     @Min(1)
@@ -14,6 +15,9 @@ public class DishQuery {
 
     @Min(1)
     private Long canteenId;
+
+    @Min(1)
+    private Long restaurantId;
 
     @Min(1)
     private Long shopId;
@@ -30,6 +34,8 @@ public class DishQuery {
     @Max(15)
     private Integer mealType;
 
+    private List<Integer> mealTypes;
+
     @Min(1)
     private Long tagId;
 
@@ -45,6 +51,8 @@ public class DishQuery {
     public void setSize(int size) { this.size = size; }
     public Long getCanteenId() { return canteenId; }
     public void setCanteenId(Long canteenId) { this.canteenId = canteenId; }
+    public Long getRestaurantId() { return restaurantId; }
+    public void setRestaurantId(Long restaurantId) { this.restaurantId = restaurantId; }
     public Long getShopId() { return shopId; }
     public void setShopId(Long shopId) { this.shopId = shopId; }
     public Integer getCategory() { return category; }
@@ -53,6 +61,8 @@ public class DishQuery {
     public void setSpiceLevel(Integer spiceLevel) { this.spiceLevel = spiceLevel; }
     public Integer getMealType() { return mealType; }
     public void setMealType(Integer mealType) { this.mealType = mealType; }
+    public List<Integer> getMealTypes() { return mealTypes; }
+    public void setMealTypes(List<Integer> mealTypes) { this.mealTypes = mealTypes; }
     public Long getTagId() { return tagId; }
     public void setTagId(Long tagId) { this.tagId = tagId; }
     public BigDecimal getMinPrice() { return minPrice; }

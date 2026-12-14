@@ -14,6 +14,7 @@ public record PreferenceRequest(
         @DecimalMin("0.00") BigDecimal budgetMax,
         @NotNull @Size(max = 40) List<@NotNull @Min(1) Long> likeTagIds,
         @NotNull @Size(max = 40) List<@NotNull @Min(1) Long> dislikeTagIds,
-        @NotNull @Min(0) @Max(3) Integer dietType
+        @NotNull @Min(0) @Max(3) Integer dietType,
+        @Size(max = 500) String freeText
 ) {
 }

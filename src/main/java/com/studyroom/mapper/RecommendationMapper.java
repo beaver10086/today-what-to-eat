@@ -15,5 +15,7 @@ public interface RecommendationMapper extends BaseMapper<Recommendation> {
                                     @Param("budgetMax") BigDecimal budgetMax,
                                     @Param("dietType") int dietType,
                                     @Param("excludeDishIds") List<Long> excludeDishIds,
-                                    @Param("dislikeTagIds") List<Long> dislikeTagIds);
+                                    @Param("dislikeTagIds") List<Long> dislikeTagIds,
+                                    @Param("canteenId") Long canteenId,
+                                    @Param("restaurantId") Long restaurantId);
 }

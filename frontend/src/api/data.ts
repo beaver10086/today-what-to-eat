@@ -22,6 +22,7 @@ export interface Canteen {
 export interface Shop {
   id: number
   canteenId: number
+  restaurantId?: number | null
   shopName: string
   locationDesc?: string | null
   cuisine?: string | null
@@ -32,6 +33,16 @@ export interface Shop {
   closeTime?: string | null
   coverUrl?: string | null
   sortOrder?: number
+}
+
+export interface Restaurant {
+  id: number
+  canteenId: number
+  restaurantName: string
+  floor?: string | null
+  description?: string | null
+  sortOrder?: number
+  status: number
 }
 
 export interface Dish {
@@ -64,10 +75,12 @@ export interface DishFilters {
   page?: number
   size?: number
   canteenId?: number
+  restaurantId?: number
   shopId?: number
   category?: number
   spiceLevel?: number
   mealType?: number
+  mealTypes?: number[]
   tagId?: number
   minPrice?: number
   maxPrice?: number
@@ -79,6 +92,8 @@ export const getDish = (id: number) => request.get<never, Dish>(`/dishes/${id}`)
 export const listCanteens = () =>
   request.get<never, PageResult<Canteen>>('/canteens', { params: { size: 100 } })
 export const getCanteen = (id: number) => request.get<never, Canteen>(`/canteens/${id}`)
+export const listRestaurants = (canteenId?: number) =>
+  request.get<never, PageResult<Restaurant>>('/restaurants', { params: { size: 100, canteenId } })
 export const listShops = (canteenId?: number) =>
   request.get<never, PageResult<Shop>>('/shops', { params: { size: 100, canteenId } })
 export const getShop = (id: number) => request.get<never, Shop>(`/shops/${id}`)

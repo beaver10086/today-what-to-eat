@@ -18,6 +18,7 @@ const form = reactive<TastePreference>({
   likeTagIds: [],
   dislikeTagIds: [],
   dietType: 0,
+  freeText: '',
 })
 const tagGroups = computed(() =>
   [1, 2, 3, 5]
@@ -78,6 +79,7 @@ async function save() {
         form.budgetMax === undefined || form.budgetMax === null
           ? undefined
           : Number(form.budgetMax),
+      freeText: form.freeText && form.freeText.trim() ? form.freeText.trim() : undefined,
     })
     Object.assign(form, result)
     showToast('口味问卷已保存')
@@ -101,6 +103,13 @@ onMounted(load)
         <p>选一选喜欢和避开的食物，之后还可以随时修改。</p>
       </div>
     </header>
+    <section
+      v-if="form.profileSummary"
+      class="survey-section surface ai-summary"
+    >
+      <h2>AI 口味总结</h2>
+      <p>{{ form.profileSummary }}</p>
+    </section>
     <div
       v-if="loading"
       class="loading-note"
@@ -205,6 +214,18 @@ onMounted(load)
           </button>
         </div>
       </section>
+      <section class="survey-section surface">
+        <h2>还有什么想说的？（可选）</h2>
+        <p class="help-copy">
+          用一段话描述你的忌口或偏好，例如「不吃香菜和羊肉，最近胃不太舒服想吃点清淡的」。AI 会从中总结忌口并记录下来。
+        </p>
+        <textarea
+          v-model="form.freeText"
+          rows="3"
+          maxlength="500"
+          placeholder="自由描述你的忌口、过敏或最近想吃的口味…"
+        />
+      </section>
       <div class="survey-submit">
         <button
           class="button"
@@ -218,3 +239,27 @@ onMounted(load)
     </template>
   </main>
 </template>
+
+<style scoped>
+.ai-summary {
+  border-left: 4px solid #ff7a45;
+  background: #fff8f3;
+}
+.ai-summary h2 {
+  font-size: 1rem;
+  margin-bottom: 0.4rem;
+}
+.ai-summary p {
+  margin: 0;
+  line-height: 1.6;
+  color: #5c4326;
+}
+.survey-section textarea {
+  width: 100%;
+  padding: 0.6rem;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 8px;
+  font-size: 0.95rem;
+  resize: vertical;
+}
+</style>

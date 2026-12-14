@@ -13,11 +13,13 @@ import com.studyroom.mapper.PreferenceMapper;
 import com.studyroom.mapper.RecommendationItemMapper;
 import com.studyroom.mapper.RecommendationMapper;
 import com.studyroom.mapper.UserTasteProfileMapper;
-import com.studyroom.model.FeedbackRecord;
+import com.studyroom.model.Canteen;
 import com.studyroom.model.DishTag;
+import com.studyroom.model.FeedbackRecord;
 import com.studyroom.model.Preference;
 import com.studyroom.model.Recommendation;
 import com.studyroom.model.RecommendationItem;
+import com.studyroom.model.Restaurant;
 import com.studyroom.model.UserTasteProfile;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -37,25 +39,35 @@ import org.springframework.transaction.annotation.Transactional;
 public class RecommendationService {
     private static final BigDecimal MAX_WEIGHT = new BigDecimal("10.00");
     private static final BigDecimal MIN_WEIGHT = new BigDecimal("-10.00");
+    private static final String[] MEAL_NAMES = { "早餐", "午餐", "晚餐", "夜宵" };
     private final RecommendationMapper recommendationMapper;
     private final RecommendationItemMapper itemMapper;
     private final FeedbackRecordMapper feedbackMapper;
     private final PreferenceMapper preferenceMapper;
     private final UserTasteProfileMapper profileMapper;
     private final DishTagMapper dishTagMapper;
+    private final CanteenService canteenService;
+    private final RestaurantService restaurantService;
+    private final RuleBasedAgentTextService agentTextService;
 
     public RecommendationService(RecommendationMapper recommendationMapper,
                                  RecommendationItemMapper itemMapper,
                                  FeedbackRecordMapper feedbackMapper,
                                  PreferenceMapper preferenceMapper,
                                  UserTasteProfileMapper profileMapper,
-                                 DishTagMapper dishTagMapper) {
+                                 DishTagMapper dishTagMapper,
+                                 CanteenService canteenService,
+                                 RestaurantService restaurantService,
+                                 RuleBasedAgentTextService agentTextService) {
         this.recommendationMapper = recommendationMapper;
         this.itemMapper = itemMapper;
         this.feedbackMapper = feedbackMapper;
         this.preferenceMapper = preferenceMapper;
         this.profileMapper = profileMapper;
         this.dishTagMapper = dishTagMapper;
+        this.canteenService = canteenService;
+        this.restaurantService = restaurantService;
+        this.agentTextService = agentTextService;
     }
 
     @Transactional
@@ -68,7 +80,8 @@ public class RecommendationService {
                 excluded.add(item.getDishId());
             }
         }
-        return generate(userId, request, preference, excluded);
+        return generate(userId, request, preference, excluded,
+                request.canteenId(), request.restaurantId(), request.note());
     }
 
     @Transactional
@@ -102,21 +115,24 @@ public class RecommendationService {
         recordFeedback(userId, recommendationId, nextFeedback);
         Preference preference = requirePreference(userId);
         RecommendationRequest nextRequest = new RecommendationRequest(previous.getMealType(),
-                itemMapper.selectByRecommendationId(recommendationId).size(), recommendationId,
-                previous.getBudgetMax());
+                null, null, null, itemMapper.selectByRecommendationId(recommendationId).size(),
+                recommendationId, previous.getBudgetMax(), null);
         Set<Long> excluded = new HashSet<>();
         itemMapper.selectByRecommendationId(recommendationId).forEach(item -> excluded.add(item.getDishId()));
-        return generate(userId, nextRequest, preference, excluded);
+        return generate(userId, nextRequest, preference, excluded, null, null, null);
     }
 
     private RecommendationView generate(Long userId, RecommendationRequest request,
-                                        Preference preference, Set<Long> excluded) {
+                                        Preference preference, Set<Long> excluded,
+                                        Long canteenId, Long restaurantId, String note) {
         long started = System.nanoTime();
+        int mealMask = mealMaskOf(request);
+        int maxSpice = preference.getMaxSpiceLevel() == null ? 3 : preference.getMaxSpiceLevel();
         BigDecimal budgetMax = minNullable(preference.getBudgetMax(), request.budgetMax());
         List<Long> dislikeIds = parseIds(preference.getDislikeTagIds());
         List<DishView> candidates = recommendationMapper.selectCandidates(
-                1 << (request.mealType() - 1), preference.getMaxSpiceLevel(), preference.getBudgetMin(),
-                budgetMax, preference.getDietType(), new ArrayList<>(excluded), dislikeIds);
+                mealMask, maxSpice, preference.getBudgetMin(), budgetMax, preference.getDietType(),
+                new ArrayList<>(excluded), dislikeIds, canteenId, restaurantId);
         if (candidates.isEmpty()) {
             throw new BizException(404, "没有符合条件的菜品，请调整预算或口味问卷");
         }
@@ -148,7 +164,10 @@ public class RecommendationService {
         Recommendation recommendation = new Recommendation();
         recommendation.setRequestNo(UUID.randomUUID().toString().replace("-", ""));
         recommendation.setUserId(userId);
-        recommendation.setMealType(request.mealType());
+        // 多选时段时 request.mealType() 为 null，而 recommendation.meal_type 列 NOT NULL，
+        // 必须从掩码还原一个代表序数，否则动态 INSERT 会省略该列导致插入失败
+        recommendation.setMealType(request.mealType() != null ? request.mealType()
+                : primaryMealType(mealMask));
         recommendation.setBudgetMax(budgetMax);
         recommendation.setSource(2);
         recommendation.setIsFallback(0);
@@ -167,9 +186,66 @@ public class RecommendationService {
             itemMapper.insert(row);
             views.add(new RecommendedDishView(item.dish(), item.score(), item.reason()));
         }
+        String aiSummary = buildAiSummary(canteenId, restaurantId, mealMask, note, selected.size());
         return new RecommendationView(recommendation.getId(), recommendation.getRequestNo(),
                 recommendation.getMealType(), recommendation.getBudgetMax(), recommendation.getSource(),
-                recommendation.getIsFallback(), recommendation.getCostMs(), views);
+                recommendation.getIsFallback(), recommendation.getCostMs(), aiSummary, views);
+    }
+
+    private int mealMaskOf(RecommendationRequest request) {
+        int mask = 0;
+        if (request.mealType() != null && request.mealType() >= 1 && request.mealType() <= 4) {
+            mask |= (1 << (request.mealType() - 1));
+        }
+        if (request.mealTypes() != null) {
+            for (Integer mt : request.mealTypes()) {
+                // 前端时段 chips 使用位掩码值：1 早 / 2 午 / 4 晚 / 8 夜宵（与 dish.meal_type 一致）
+                if (mt != null && mt >= 1 && mt <= 8) {
+                    mask |= mt;
+                }
+            }
+        }
+        if (mask == 0) {
+            throw new BizException(400, "请选择用餐时段");
+        }
+        return mask;
+    }
+
+    /** 从位掩码还原一个可落库的序数（1 早 / 2 午 / 3 晚 / 4 夜宵），取最早时段。 */
+    private Integer primaryMealType(int mealMask) {
+        if (mealMask <= 0) {
+            return null;
+        }
+        return Integer.numberOfTrailingZeros(Integer.lowestOneBit(mealMask)) + 1;
+    }
+
+    private String buildAiSummary(Long canteenId, Long restaurantId, int mealMask, String note, int count) {
+        String canteenName = null;
+        if (canteenId != null) {
+            try {
+                Canteen canteen = canteenService.require(canteenId);
+                canteenName = canteen.getCanteenName();
+            } catch (BizException ignored) {
+                canteenName = null;
+            }
+        }
+        String restaurantName = null;
+        if (restaurantId != null) {
+            try {
+                Restaurant restaurant = restaurantService.require(restaurantId);
+                restaurantName = restaurant.getRestaurantName();
+            } catch (BizException ignored) {
+                restaurantName = null;
+            }
+        }
+        List<String> mealNames = new ArrayList<>();
+        for (int i = 0; i < MEAL_NAMES.length; i++) {
+            if ((mealMask & (1 << i)) > 0) {
+                mealNames.add(MEAL_NAMES[i]);
+            }
+        }
+        return agentTextService.buildSummary(
+                new RuleBasedAgentTextService.Context(canteenName, restaurantName, mealNames, note, count));
     }
 
     private ScoredDish score(DishView dish, List<DishTagWeight> tags, Map<Long, BigDecimal> weights) {
@@ -229,7 +305,15 @@ public class RecommendationService {
     private Preference requirePreference(Long userId) {
         Preference preference = preferenceMapper.selectByUserId(userId);
         if (preference == null) {
-            throw new BizException(400, "请先完成口味问卷，再使用个性化推荐");
+            Preference fallback = new Preference();
+            fallback.setUserId(userId);
+            fallback.setMaxSpiceLevel(3);
+            fallback.setBudgetMin(null);
+            fallback.setBudgetMax(null);
+            fallback.setDietType(0);
+            fallback.setLikeTagIds("[]");
+            fallback.setDislikeTagIds("[]");
+            return fallback;
         }
         return preference;
     }

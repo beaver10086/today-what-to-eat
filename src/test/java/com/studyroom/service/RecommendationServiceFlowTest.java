@@ -42,13 +42,16 @@ class RecommendationServiceFlowTest {
     @Mock private PreferenceMapper preferenceMapper;
     @Mock private UserTasteProfileMapper profileMapper;
     @Mock private DishTagMapper dishTagMapper;
+    @Mock private CanteenService canteenService;
+    @Mock private RestaurantService restaurantService;
 
     private RecommendationService service;
 
     @BeforeEach
     void setUp() {
         service = new RecommendationService(recommendationMapper, itemMapper, feedbackMapper,
-                preferenceMapper, profileMapper, dishTagMapper);
+                preferenceMapper, profileMapper, dishTagMapper, canteenService, restaurantService,
+                new RuleBasedAgentTextService());
         Preference preference = new Preference();
         preference.setUserId(7L);
         preference.setMaxSpiceLevel(2);
@@ -59,7 +62,7 @@ class RecommendationServiceFlowTest {
         lenient().when(preferenceMapper.selectByUserId(7L)).thenReturn(preference);
         lenient().when(profileMapper.selectByUserId(7L)).thenReturn(List.of());
         lenient().when(recommendationMapper.selectCandidates(anyInt(), anyInt(), any(), any(), anyInt(),
-                anyList(), anyList())).thenReturn(List.of(dish(101L), dish(102L)));
+                anyList(), anyList(), any(), any())).thenReturn(List.of(dish(101L), dish(102L)));
         lenient().when(dishTagMapper.selectTagsByDishIds(anyList(), eq(7L))).thenReturn(List.of());
         lenient().when(recommendationMapper.insert(any(Recommendation.class))).thenAnswer(invocation -> {
             ((Recommendation) invocation.getArgument(0)).setId(501L);
@@ -68,15 +71,24 @@ class RecommendationServiceFlowTest {
     }
 
     @Test
-    void reportsMissingQuestionnaireAndEmptyCandidateSet() {
-        when(preferenceMapper.selectByUserId(8L)).thenReturn(null);
-        assertThatThrownBy(() -> service.recommend(8L, new RecommendationRequest(2, 5, null, null)))
-                .isInstanceOf(BizException.class).hasMessageContaining("问卷");
+    void fallsBackWithoutQuestionnaireAndReportsEmptyCandidateSet() {
+        // 新逻辑：无问卷时使用默认偏好(fallback)，不再强制要求先填问卷
+        lenient().when(preferenceMapper.selectByUserId(8L)).thenReturn(null);
+        lenient().when(profileMapper.selectByUserId(8L)).thenReturn(List.of());
+        lenient().when(dishTagMapper.selectTagsByDishIds(anyList(), eq(8L))).thenReturn(List.of());
+        lenient().when(recommendationMapper.insert(any(Recommendation.class))).thenAnswer(invocation -> {
+            ((Recommendation) invocation.getArgument(0)).setId(601L);
+            return 1;
+        });
+        RecommendationView fallback = service.recommend(8L,
+                new RecommendationRequest(2, null, null, null, 5, null, null, null));
+        assertThat(fallback.id()).isEqualTo(601L);
 
         when(recommendationMapper.selectCandidates(anyInt(), anyInt(), any(), any(), anyInt(),
-                anyList(), anyList())).thenReturn(List.of());
-        assertThatThrownBy(() -> service.recommend(7L, new RecommendationRequest(2, 5, null, null)))
-                .isInstanceOf(BizException.class).hasMessageContaining("预算");
+                anyList(), anyList(), any(), any())).thenReturn(List.of());
+        assertThatThrownBy(() -> service.recommend(7L,
+                new RecommendationRequest(2, null, null, null, 5, null, null, null)))
+                .isInstanceOf(BizException.class).hasMessageContaining("没有符合条件的菜品");
     }
 
     @Test
@@ -120,7 +132,7 @@ class RecommendationServiceFlowTest {
         verify(feedbackMapper).insert(any());
         ArgumentCaptor<List<Long>> excluded = ArgumentCaptor.forClass(List.class);
         verify(recommendationMapper).selectCandidates(anyInt(), anyInt(), any(), any(), anyInt(),
-                excluded.capture(), anyList());
+                excluded.capture(), anyList(), any(), any());
         assertThat(excluded.getValue()).contains(101L);
     }
 

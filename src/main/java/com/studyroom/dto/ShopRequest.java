@@ -11,6 +11,7 @@ import java.time.LocalTime;
 
 public record ShopRequest(
         @NotNull @Min(1) Long canteenId,
+        @Min(1) Long restaurantId,
         @NotBlank @Size(max = 50) String shopName,
         @Size(max = 100) String locationDesc,
         LocalTime openTime,

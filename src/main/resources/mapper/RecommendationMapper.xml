@@ -114,8 +114,15 @@
         WHERE d.`is_deleted` = 0 AND d.`is_available` = 1
           AND s.`is_deleted` = 0 AND s.`status` = 1
           AND c.`is_deleted` = 0 AND c.`status` = 1
-          AND MOD(FLOOR(d.`meal_type` / #{mealMask}), 2) = 1
+          AND (
+                MOD(FLOOR(d.`meal_type` / 1), 2) * MOD(FLOOR(#{mealMask} / 1), 2)
+              + MOD(FLOOR(d.`meal_type` / 2), 2) * MOD(FLOOR(#{mealMask} / 2), 2)
+              + MOD(FLOOR(d.`meal_type` / 4), 2) * MOD(FLOOR(#{mealMask} / 4), 2)
+              + MOD(FLOOR(d.`meal_type` / 8), 2) * MOD(FLOOR(#{mealMask} / 8), 2)
+              ) &gt; 0
           AND d.`spice_level` &lt;= #{maxSpice}
+        <if test="canteenId != null">AND c.`id` = #{canteenId}</if>
+        <if test="restaurantId != null">AND s.`restaurant_id` = #{restaurantId}</if>
         <if test="budgetMin != null">AND d.`price` &gt;= #{budgetMin}</if>
         <if test="budgetMax != null">AND d.`price` &lt;= #{budgetMax}</if>
         <if test="excludeDishIds != null and excludeDishIds.size() > 0">

@@ -78,12 +78,35 @@ class PreferenceServiceTest {
     @Test
     void rejectsInvertedBudgetsAndConflictingTasteTags() {
         PreferenceRequest inverted = new PreferenceRequest(1, new BigDecimal("20"),
-                new BigDecimal("10"), List.of(10L), List.of(), 0);
+                new BigDecimal("10"), List.of(10L), List.of(), 0, null);
         PreferenceRequest overlap = new PreferenceRequest(1, null, null,
-                List.of(10L), List.of(10L), 0);
+                List.of(10L), List.of(10L), 0, null);
 
         assertThatThrownBy(() -> service.save(7L, inverted)).isInstanceOf(BizException.class);
         assertThatThrownBy(() -> service.save(7L, overlap)).isInstanceOf(BizException.class);
+    }
+
+    @Test
+    void extractsDietAvoidsFromFreeTextIntoProfileSummary() {
+        when(preferenceMapper.selectByUserId(7L)).thenReturn(null);
+        when(profileMapper.selectAllByUserId(7L)).thenReturn(List.of());
+
+        var saved = service.save(7L, new PreferenceRequest(0, new BigDecimal("5.00"),
+                new BigDecimal("25.00"), List.of(), List.of(), 0, "不吃香菜和羊肉"));
+
+        assertThat(saved.freeText()).isEqualTo("不吃香菜和羊肉");
+        assertThat(saved.profileSummary()).contains("自由描述中的忌口：香菜、羊肉");
+    }
+
+    @Test
+    void reportsUnrecognizedFreeTextWithoutFailing() {
+        when(preferenceMapper.selectByUserId(7L)).thenReturn(null);
+        when(profileMapper.selectAllByUserId(7L)).thenReturn(List.of());
+
+        var saved = service.save(7L, new PreferenceRequest(0, null, null,
+                List.of(), List.of(), 0, "最近胃不太舒服"));
+
+        assertThat(saved.profileSummary()).contains("自由描述中的忌口：（未识别到具体食材");
     }
 
     @Test
@@ -110,7 +133,7 @@ class PreferenceServiceTest {
     }
 
     private static PreferenceRequest request(int dietType, BigDecimal min, BigDecimal max, int spice) {
-        return new PreferenceRequest(spice, min, max, List.of(10L), List.of(20L), dietType);
+        return new PreferenceRequest(spice, min, max, List.of(10L), List.of(20L), dietType, null);
     }
 
     private static Preference preference(Long userId) {

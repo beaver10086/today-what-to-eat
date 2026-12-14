@@ -71,6 +71,7 @@ public class ShopService {
 
     private static void apply(Shop shop, ShopRequest request) {
         shop.setCanteenId(request.canteenId());
+        shop.setRestaurantId(request.restaurantId());
         shop.setShopName(request.shopName().trim());
         shop.setLocationDesc(request.locationDesc());
         shop.setOpenTime(request.openTime());
@@ -84,7 +85,8 @@ public class ShopService {
     }
 
     private static ShopView view(Shop shop) {
-        return new ShopView(shop.getId(), shop.getCanteenId(), shop.getShopName(), shop.getLocationDesc(),
+        return new ShopView(shop.getId(), shop.getCanteenId(), shop.getRestaurantId(), shop.getShopName(),
+                shop.getLocationDesc(),
                 shop.getOpenTime(), shop.getCloseTime(), shop.getCuisine(), shop.getAvgPrice(),
                 shop.getCoverUrl(), shop.getDescription(), shop.getStatus(), shop.getSortOrder());
     }

@@ -25,6 +25,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PreferenceService {
     private static final TypeReference<List<Long>> LONG_LIST = new TypeReference<>() { };
+    private static final String[] DIET_AVOID_KEYWORDS = {
+        "香菜", "葱", "洋葱", "姜", "蒜", "韭菜", "芹菜", "牛肉", "羊肉", "猪肉",
+        "海鲜", "鱼", "虾", "蟹", "鸡蛋", "花生", "芒果", "木耳", "豆腐", "辣", "腥", "膻", "酸", "苦"
+    };
     private final PreferenceMapper preferenceMapper;
     private final UserTasteProfileMapper profileMapper;
     private final TagService tagService;
@@ -74,7 +78,8 @@ public class PreferenceService {
         preference.setLikeTagIds(toJson(new ArrayList<>(likes)));
         preference.setDislikeTagIds(toJson(new ArrayList<>(dislikes)));
         preference.setDietType(request.dietType());
-        preference.setProfileSummary(summary(request, likes, dislikes, tags));
+        preference.setFreeText(request.freeText());
+        preference.setProfileSummary(summary(request, likes, dislikes, tags, request.freeText()));
         preference.setQuestionnaireVersion("v1");
         if (create) {
             preferenceMapper.insert(preference);
@@ -126,7 +131,7 @@ public class PreferenceService {
     }
 
     private String summary(PreferenceRequest request, Set<Long> likes, Set<Long> dislikes,
-                           Map<Long, Tag> tags) {
+                           Map<Long, Tag> tags, String freeText) {
         List<String> likedNames = likes.stream().map(tags::get).map(Tag::getTagName).toList();
         List<String> dislikedNames = dislikes.stream().map(tags::get).map(Tag::getTagName).toList();
         String budget = request.budgetMax() == null ? "预算不限"
@@ -138,16 +143,32 @@ public class PreferenceService {
             case 3 -> "有其他饮食要求";
             default -> "饮食类型不限";
         };
-        return "可接受辣度至 " + request.maxSpiceLevel() + " 级；" + budget + "；" + diet
-                + "；喜欢：" + (likedNames.isEmpty() ? "未指定" : String.join("、", likedNames))
-                + "；忌口：" + (dislikedNames.isEmpty() ? "无" : String.join("、", dislikedNames));
+        StringBuilder sb = new StringBuilder();
+        sb.append("可接受辣度至 ").append(request.maxSpiceLevel()).append(" 级；").append(budget).append("；").append(diet)
+                .append("；喜欢：").append(likedNames.isEmpty() ? "未指定" : String.join("、", likedNames))
+                .append("；忌口：").append(dislikedNames.isEmpty() ? "无" : String.join("、", dislikedNames));
+        if (freeText != null && !freeText.isBlank()) {
+            List<String> avoids = extractDietAvoids(freeText);
+            sb.append("；自由描述中的忌口：").append(avoids.isEmpty() ? "（未识别到具体食材，已记录原文）" : String.join("、", avoids));
+        }
+        return sb.toString();
+    }
+
+    private List<String> extractDietAvoids(String freeText) {
+        List<String> found = new ArrayList<>();
+        for (String keyword : DIET_AVOID_KEYWORDS) {
+            if (freeText.contains(keyword)) {
+                found.add(keyword);
+            }
+        }
+        return found;
     }
 
     private PreferenceView view(Preference preference) {
         return new PreferenceView(preference.getMaxSpiceLevel(), preference.getBudgetMin(),
                 preference.getBudgetMax(), fromJson(preference.getLikeTagIds()),
                 fromJson(preference.getDislikeTagIds()), preference.getDietType(),
-                preference.getProfileSummary(), preference.getQuestionnaireVersion());
+                preference.getFreeText(), preference.getProfileSummary(), preference.getQuestionnaireVersion());
     }
 
     private String toJson(List<Long> values) {

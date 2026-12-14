@@ -5,5 +5,5 @@ import java.util.List;
 
 public record PreferenceView(Integer maxSpiceLevel, BigDecimal budgetMin, BigDecimal budgetMax,
                              List<Long> likeTagIds, List<Long> dislikeTagIds, Integer dietType,
-                             String profileSummary, String questionnaireVersion) {
+                             String freeText, String profileSummary, String questionnaireVersion) {
 }

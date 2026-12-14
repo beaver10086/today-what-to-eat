@@ -15,6 +15,7 @@ export interface TastePreference {
   likeTagIds: number[]
   dislikeTagIds: number[]
   dietType: number
+  freeText?: string
   profileSummary?: string
   questionnaireVersion?: string
 }

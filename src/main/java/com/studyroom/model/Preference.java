@@ -14,6 +14,7 @@ public class Preference {
     private Integer dietType;
     private String profileSummary;
     private String questionnaireVersion;
+    private String freeText;
     private java.time.LocalDateTime createTime;
     private java.time.LocalDateTime updateTime;
     private Integer isDeleted;
@@ -38,6 +39,8 @@ public class Preference {
     public void setProfileSummary(String profileSummary) { this.profileSummary = profileSummary; }
     public String getQuestionnaireVersion() { return questionnaireVersion; }
     public void setQuestionnaireVersion(String questionnaireVersion) { this.questionnaireVersion = questionnaireVersion; }
+    public String getFreeText() { return freeText; }
+    public void setFreeText(String freeText) { this.freeText = freeText; }
     public java.time.LocalDateTime getCreateTime() { return createTime; }
     public void setCreateTime(java.time.LocalDateTime createTime) { this.createTime = createTime; }
     public java.time.LocalDateTime getUpdateTime() { return updateTime; }

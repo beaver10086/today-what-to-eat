@@ -15,6 +15,7 @@ export interface RecommendationResult {
   source: number
   isFallback: number
   costMs: number
+  aiSummary?: string | null
   items: RecommendedDish[]
 }
 
@@ -25,7 +26,17 @@ export interface RecommendationFeedback {
   comment?: string
 }
 
-export const createRecommendation = (body: { mealType: number; limit?: number }) =>
+export interface RecommendationBody {
+  mealType?: number
+  mealTypes?: number[]
+  canteenId?: number
+  restaurantId?: number
+  limit?: number
+  budgetMax?: number
+  note?: string
+}
+
+export const createRecommendation = (body: RecommendationBody) =>
   request.post<never, RecommendationResult>('/recommendations', body)
 export const sendRecommendationFeedback = (id: number, body: RecommendationFeedback) =>
   request.post(`/recommendations/${id}/feedback`, body)

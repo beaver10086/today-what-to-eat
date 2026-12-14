@@ -78,7 +78,7 @@ class ShopServiceTest {
     }
 
     private static ShopRequest request(Integer sortOrder, Integer status) {
-        return new ShopRequest(1L, " 面食档 ", "一层", null, null, "面食",
+        return new ShopRequest(1L, 9L, " 面食档 ", "一层", null, null, "面食",
                 new BigDecimal("15.00"), null, null, status, sortOrder);
     }
 

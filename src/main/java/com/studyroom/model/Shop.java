@@ -6,6 +6,7 @@ import org.apache.ibatis.type.Alias;
 public class Shop {
     private Long id;
     private Long canteenId;
+    private Long restaurantId;
     private String shopName;
     private String locationDesc;
     private java.time.LocalTime openTime;
@@ -26,6 +27,8 @@ public class Shop {
     public void setId(Long id) { this.id = id; }
     public Long getCanteenId() { return canteenId; }
     public void setCanteenId(Long canteenId) { this.canteenId = canteenId; }
+    public Long getRestaurantId() { return restaurantId; }
+    public void setRestaurantId(Long restaurantId) { this.restaurantId = restaurantId; }
     public String getShopName() { return shopName; }
     public void setShopName(String shopName) { this.shopName = shopName; }
     public String getLocationDesc() { return locationDesc; }
