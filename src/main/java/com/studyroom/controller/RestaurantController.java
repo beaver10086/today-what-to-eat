@@ -7,7 +7,6 @@ import com.studyroom.dto.RestaurantRequest;
 import com.studyroom.dto.RestaurantView;
 import com.studyroom.service.RestaurantService;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
