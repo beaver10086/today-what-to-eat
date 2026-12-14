@@ -176,7 +176,7 @@ async function spin() {
     let targetMod = (360 - midWinner - current) % 360
     if (targetMod < 0) targetMod += 360
     rotation.value += extraSpins + targetMod
-    window.setTimeout(() => {
+    globalThis.setTimeout(() => {
       spinning.value = false
       wheelResult.value = sampled[winner]
     }, 4300)
